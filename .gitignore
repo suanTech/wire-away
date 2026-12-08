@@ -13,5 +13,5 @@ coverage/
 *.tfplan
 tmp/
 
-# Design prototypes and landing page: project docs, not production code
+# Design prototypes, landing page and brand guide: project docs, not production code
 prototype/
