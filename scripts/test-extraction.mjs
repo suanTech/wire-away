@@ -9,9 +9,13 @@
  *
  * Usage:
  *   GEMINI_API_KEY=... node scripts/test-extraction.mjs [--model gemini-2.5-flash] <image1> <image2> ...
+ *
+ * Results describe customer drawings, so they are written outside the repo:
+ *   $WA_DATA_DIR/extractions/ (WA_DATA_DIR defaults to ~/wire-away-data)
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
@@ -549,7 +553,7 @@ async function main() {
 
   const validationIssues = validateExtraction(pass2.data, selectedIds);
 
-  const outDir = path.resolve('tmp');
+  const outDir = path.join(process.env.WA_DATA_DIR || path.join(os.homedir(), 'wire-away-data'), 'extractions');
   fs.mkdirSync(outDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const safeModel = model.replace(/[^a-zA-Z0-9._-]/g, '_');
