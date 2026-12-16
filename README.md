@@ -11,12 +11,25 @@ AI extracts and proposes; qualified people confirm electrical specifications. Th
 ## Stack
 
 - TypeScript / SvelteKit 3 (Svelte 5), `adapter-node`
-- Drizzle + Postgres. Production is self-hosted Postgres on a VPS in Sydney. Tests use in-memory PGlite.
+- Drizzle + Postgres 17. Tests use in-memory PGlite.
 - Vision-capable AI provider, starting with Gemini Flash
+- Zod for validating AI output, forms and external responses (not installed yet)
+
+## Production
+
+One AWS Lightsail instance in Sydney runs the app and Postgres 17, behind Caddy for HTTPS. A private S3 bucket in Sydney holds drawings and nightly Postgres backups. There is no Supabase.
+
+## Sign-in
+
+Google sign-in (OpenID Connect), invite-only, with our own revocable sessions stored in Postgres. The library is not chosen yet.
+
+## Workshop isolation
+
+One workshop's data must never reach another. This is enforced in server-side queries plus same-job foreign keys. There is no Postgres row-level security for now.
 
 ## Development
 
-Prerequisites: Node 24, pnpm, Docker.
+Prerequisites: Node 24, pnpm, Docker. The local database listens on port 54329.
 
 ```sh
 cp .env.example .env
