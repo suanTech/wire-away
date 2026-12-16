@@ -108,10 +108,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json baseRefOid,headRefOid \
-            --jq '"base_sha=\(.baseRefOid)\nhead_sha=\(.headRefOid)"' >> "$GITHUB_OUTPUT"
+          gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json baseRefOid,headRefOid,isCrossRepository \
+            --jq '"base_sha=\(.baseRefOid)\nhead_sha=\(.headRefOid)\ncross_repo=\(.isCrossRepository)"' >> "$GITHUB_OUTPUT"
+
+      - name: Skip pull requests from forks
+        if: steps.pr.outputs.cross_repo == 'true'
+        run: echo "::notice title=Review skipped::This pull request comes from a fork, so the AI review does not run on it."
 
       - uses: actions/checkout@v4
+        if: steps.pr.outputs.cross_repo != 'true'
         with:
           ref: ${{ steps.pr.outputs.head_sha }}
           fetch-depth: 0
@@ -119,6 +124,7 @@ jobs:
 
       - name: Prepare diff and prompt
         id: prep
+        if: steps.pr.outputs.cross_repo != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ steps.pr.outputs.base_sha }}
@@ -190,7 +196,7 @@ jobs:
 
       - name: Run Gemini review
         id: gemini
-        if: steps.prep.outputs.skip != 'true'
+        if: steps.pr.outputs.cross_repo != 'true' && steps.prep.outputs.skip != 'true'
         uses: google-github-actions/run-gemini-cli@v0
         env:
           GEMINI_CLI_TRUST_WORKSPACE: 'true'
@@ -217,24 +223,24 @@ jobs:
             }
 
       - name: Save review output
-        if: steps.prep.outputs.skip != 'true'
+        if: steps.pr.outputs.cross_repo != 'true' && steps.prep.outputs.skip != 'true'
         env:
           GEMINI_RESPONSE: ${{ steps.gemini.outputs.summary }}
         run: printf '%s' "$GEMINI_RESPONSE" > .review/review.json
 
       - uses: pnpm/action-setup@v4
-        if: steps.prep.outputs.skip != 'true'
+        if: steps.pr.outputs.cross_repo != 'true' && steps.prep.outputs.skip != 'true'
       - uses: actions/setup-node@v4
-        if: steps.prep.outputs.skip != 'true'
+        if: steps.pr.outputs.cross_repo != 'true' && steps.prep.outputs.skip != 'true'
         with:
           node-version: 24
           cache: pnpm
       - name: Install dependencies
-        if: steps.prep.outputs.skip != 'true'
+        if: steps.pr.outputs.cross_repo != 'true' && steps.prep.outputs.skip != 'true'
         run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Post review
-        if: steps.prep.outputs.skip != 'true'
+        if: steps.pr.outputs.cross_repo != 'true' && steps.prep.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REVIEW_FILE: .review/review.json

@@ -283,14 +283,12 @@ describe('database', () => {
 
 	it('rejects page numbers below 1 and accepts 1', async () => {
 		const page = (pageNumber: number) =>
-			db
-				.insert(s.pages)
-				.values({
-					assetId: a.asset.id,
-					jobId: a.job.id,
-					pageNumber,
-					storageKey: `p${String(pageNumber)}`
-				});
+			db.insert(s.pages).values({
+				assetId: a.asset.id,
+				jobId: a.job.id,
+				pageNumber,
+				storageKey: `p${String(pageNumber)}`
+			});
 		expect(await constraintOf(page(0))).toBe('pages_page_number_min');
 		expect(await constraintOf(page(2))).toBeNull();
 	});

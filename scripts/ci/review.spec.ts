@@ -3,6 +3,7 @@ import {
 	BLOCK_START,
 	BLOCK_END,
 	buildBlock,
+	breaksVoice,
 	buildPlan,
 	capFindings,
 	dropExisting,
@@ -10,6 +11,7 @@ import {
 	parseExistingComments,
 	parseReview,
 	replaceBlock,
+	sanitiseFinding,
 	splitFindings,
 	toInlineComment,
 	type Finding
@@ -398,8 +400,101 @@ describe('suggestions and ranges', () => {
 		expect(c.body).not.toContain('suggestion');
 	});
 
+	it('uses the fix text when the suggestion is only whitespace', () => {
+		const c = toInlineComment(
+			withSuggestion({ line: 11, suggestion: ' \n\t', fixText: 'Do it.' }),
+			lines
+		);
+		expect(c.body).toBe('Breaks when the list is empty.\n\nFix: Do it.');
+		expect(c.body).not.toContain('suggestion');
+	});
+
 	it('drops a suggestion that contains a code fence', () => {
 		const c = toInlineComment(withSuggestion({ line: 11, suggestion: '```' }), lines);
 		expect(c.body).not.toContain('suggestion');
+	});
+});
+
+describe('closing line and voice guard', () => {
+	const lines = parseDiffLines(diff);
+	const review = { ...meta, diagram: undefined };
+
+	it('does not claim nothing needs changing while earlier comments are still open', () => {
+		const plan = buildPlan({ ...review, findings: [finding({ line: 11 })] }, lines, 'abc', [
+			{ path: 'src/a.ts', line: 11 }
+		]);
+		expect(plan.block).not.toContain('Nothing worth changing');
+	});
+
+	it('says nothing needs changing only when there are no new and no open comments', () => {
+		expect(buildPlan({ ...review, findings: [] }, lines, 'abc', []).block).toContain(
+			'Nothing worth changing'
+		);
+		expect(
+			buildPlan({ ...review, findings: [] }, lines, 'abc', [{ path: 'x', line: 1 }]).block
+		).not.toContain('Nothing worth changing');
+	});
+
+	it('turns em dashes and spaced double hyphens into a plain hyphen', () => {
+		const clean = sanitiseFinding(
+			finding({
+				body: 'Breaks here \u2014 on empty input -- always.',
+				fixText: 'Guard\u2014early.'
+			})
+		);
+		expect(clean.body).toBe('Breaks here - on empty input - always.');
+		expect(clean.fixText).toBe('Guard - early.');
+		expect(breaksVoice(clean)).toBe(false);
+	});
+
+	it('posts a sanitised em dash comment inline', () => {
+		const plan = buildPlan(
+			{ ...review, findings: [finding({ line: 11, body: 'Empty list \u2014 breaks.' })] },
+			lines,
+			'abc',
+			[]
+		);
+		expect(plan.review?.comments[0]?.body).toContain('Empty list - breaks.');
+	});
+
+	it.each([
+		['bold', '**Important** it breaks.'],
+		['a heading', '## Problem\nIt breaks.'],
+		['Must fix', 'Must fix: it breaks.'],
+		['Nice to have', 'Nice to have, rename it.'],
+		['nit:', 'nit: rename it.'],
+		['the path and line', 'src/a.ts:11 breaks.'],
+		['a bare double hyphen', 'Use the--flag here.']
+	])('rejects %s in the body', (_, body) => {
+		expect(breaksVoice(finding({ line: 11, body }))).toBe(true);
+	});
+
+	it('rejects a bad fix text too', () => {
+		expect(breaksVoice(finding({ fixText: '**Do** it.' }))).toBe(true);
+	});
+
+	it('allows double hyphens and dashes inside code spans', () => {
+		expect(breaksVoice(finding({ body: 'Run `pnpm --filter x` first.' }))).toBe(false);
+	});
+
+	it('keeps a clean finding as is', () => {
+		expect(breaksVoice(finding())).toBe(false);
+	});
+
+	it('moves a rejected finding to the description list instead of an inline comment', () => {
+		const plan = buildPlan(
+			{
+				...review,
+				findings: [
+					finding({ line: 11, body: '**Bad** voice.' }),
+					finding({ line: 12, body: 'Fine one.' })
+				]
+			},
+			lines,
+			'abc',
+			[]
+		);
+		expect(plan.review?.comments.map((c) => c.line)).toEqual([12]);
+		expect(plan.block).toContain('`src/a.ts` line 11: **Bad** voice.');
 	});
 });

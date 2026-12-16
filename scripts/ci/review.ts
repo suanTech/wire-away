@@ -160,6 +160,38 @@ export function splitFindings(findings: Finding[], diffLines: DiffLines) {
 	return { inline, loose };
 }
 
+const BOLD = /\*\*/;
+const HEADING = /^ {0,3}#{1,6}\s/m;
+const SEVERITY_LABEL = /\bmust[ -]fix\b|\bnice[ -]to[ -]have\b|\bnit:/i;
+const CODE_SPAN = /`[^`]*`/g;
+
+function sanitiseText(value: string) {
+	return value.replace(/\s*—\s*/g, ' - ').replace(/\s--\s/g, ' - ');
+}
+
+export function sanitiseFinding(finding: Finding): Finding {
+	return {
+		...finding,
+		body: sanitiseText(finding.body),
+		fixText: finding.fixText === undefined ? undefined : sanitiseText(finding.fixText)
+	};
+}
+
+export function breaksVoice(finding: Finding) {
+	const location = `${finding.path}:${String(finding.line)}`;
+	return [finding.body, finding.fixText ?? ''].some((value) => {
+		const prose = value.replace(CODE_SPAN, '');
+		return (
+			BOLD.test(value) ||
+			HEADING.test(value) ||
+			SEVERITY_LABEL.test(value) ||
+			value.includes(location) ||
+			prose.includes('--') ||
+			prose.includes('—')
+		);
+	});
+}
+
 export function capFindings(findings: Finding[]) {
 	const ranked = [
 		...findings.filter((f) => f.severity === 'must-fix'),
@@ -186,7 +218,7 @@ export function toInlineComment(finding: Finding, diffLines: DiffLines): InlineC
 	const rangeOk = finding.startLine !== undefined && rangeInDiff(finding, diffLines);
 	const suggestionOk =
 		finding.suggestion !== undefined &&
-		finding.suggestion !== '' &&
+		finding.suggestion.trim() !== '' &&
 		!finding.suggestion.includes('```') &&
 		(finding.startLine === undefined || rangeOk);
 	const fix = suggestionOk
@@ -264,11 +296,16 @@ export function buildPlan(
 	headSha: string,
 	existing: ExistingComment[]
 ) {
-	const fresh = dropExisting(review.findings, existing);
+	const fresh = dropExisting(review.findings, existing).map(sanitiseFinding);
 	const { kept, omitted } = capFindings(fresh);
-	const { inline, loose } = splitFindings(kept, diffLines);
+	const rejected = kept.filter(breaksVoice);
+	const { inline, loose } = splitFindings(
+		kept.filter((f) => !breaksVoice(f)),
+		diffLines
+	);
+	loose.push(...rejected);
 	return {
-		block: buildBlock(review, loose, omitted, fresh.length > 0),
+		block: buildBlock(review, loose, omitted, fresh.length > 0 || existing.length > 0),
 		review:
 			inline.length > 0
 				? {
