@@ -20,6 +20,7 @@
 		"format": "prettier --write .",
 		"test": "vitest --run",
 		"test:unit": "vitest",
+		"db:drift": "node scripts/ci/db-drift.ts",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "node --env-file-if-exists=.env node_modules/drizzle-kit/bin.cjs migrate",
 		"db:up": "docker compose up -d --wait",

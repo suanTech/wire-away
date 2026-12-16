@@ -21,14 +21,18 @@ const id = () => uuid('id').primaryKey().defaultRandom();
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
 const boxInRange = (box: AnyPgColumn) => sql`(
-	${box} is null or (
-		jsonb_typeof(${box} -> 'x') = 'number' and jsonb_typeof(${box} -> 'y') = 'number'
-		and jsonb_typeof(${box} -> 'w') = 'number' and jsonb_typeof(${box} -> 'h') = 'number'
-		and (${box} ->> 'x')::numeric between 0 and 1
-		and (${box} ->> 'y')::numeric between 0 and 1
-		and (${box} ->> 'w')::numeric > 0 and (${box} ->> 'w')::numeric <= 1
-		and (${box} ->> 'h')::numeric > 0 and (${box} ->> 'h')::numeric <= 1
-	)
+	${box} is null or case
+		when jsonb_typeof(${box}) = 'object'
+			and jsonb_typeof(${box} -> 'x') = 'number' and jsonb_typeof(${box} -> 'y') = 'number'
+			and jsonb_typeof(${box} -> 'w') = 'number' and jsonb_typeof(${box} -> 'h') = 'number'
+		then (
+			(${box} ->> 'x')::numeric between 0 and 1
+			and (${box} ->> 'y')::numeric between 0 and 1
+			and (${box} ->> 'w')::numeric > 0 and (${box} ->> 'w')::numeric <= 1
+			and (${box} ->> 'h')::numeric > 0 and (${box} ->> 'h')::numeric <= 1
+		)
+		else false
+	end
 )`;
 
 export const workshops = pgTable('workshops', {
@@ -155,7 +159,6 @@ export const analysisRuns = pgTable(
 	(t) => [
 		unique('analysis_runs_id_job_id_key').on(t.id, t.jobId),
 		index('analysis_runs_job_id_created_at_idx').on(t.jobId, t.createdAt),
-		check('analysis_runs_pages_total_nonneg', sql`${t.pagesTotal} >= 0`),
 		check('analysis_runs_pages_done_range', sql`${t.pagesDone} between 0 and ${t.pagesTotal}`)
 	]
 );
@@ -234,7 +237,10 @@ export const partDecisions = pgTable(
 		}),
 		index('part_decisions_ai_part_id_idx').on(t.aiPartId),
 		index('part_decisions_job_id_tag_idx').on(t.jobId, t.tag),
-		check('part_decisions_locatable', sql`${t.tag} is not null or ${t.box} is not null`),
+		check(
+			'part_decisions_locatable',
+			sql`coalesce(${t.tag} ~ '[^[:space:]]', false) or ${t.box} is not null`
+		),
 		check('part_decisions_box_range', boxInRange(t.box)),
 		check(
 			'part_decisions_snapshot_required',
@@ -242,7 +248,7 @@ export const partDecisions = pgTable(
 		),
 		check(
 			'part_decisions_correct_needs_field_value',
-			sql`${t.action} <> 'correct' or (coalesce(length(btrim(${t.field})), 0) > 0 and coalesce(length(btrim(${t.value})), 0) > 0)`
+			sql`${t.action} <> 'correct' or (coalesce(${t.field} ~ '[^[:space:]]', false) and coalesce(${t.value} ~ '[^[:space:]]', false))`
 		),
 		check(
 			'part_decisions_add_needs_payload',

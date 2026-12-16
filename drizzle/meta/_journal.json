@@ -15,6 +15,13 @@
       "when": 1797403081514,
       "tag": "0001_decision_fk_set_null_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797415872188,
+      "tag": "0002_harden_checks",
+      "breakpoints": true
     }
   ]
 }
