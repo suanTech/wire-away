@@ -1,24 +1,76 @@
 import { z } from 'zod';
 
+const text = z.string().trim().min(1);
+
+const findingSchema = z
+	.object({
+		path: z.string().min(1),
+		line: z.number().int().positive(),
+		startLine: z.number().int().positive().optional(),
+		severity: z.enum(['must-fix', 'nice-to-have']),
+		body: text,
+		suggestion: z.string().optional(),
+		fixText: z.string().trim().optional()
+	})
+	.refine((f) => Boolean(f.suggestion?.trim()) || Boolean(f.fixText), {
+		error: 'each finding needs a suggestion or a fixText',
+		path: ['fix']
+	});
+
 export const reviewSchema = z.object({
-	summary: z.string().trim().min(1),
-	findings: z.array(
-		z.object({
-			path: z.string().min(1),
-			line: z.number().int().positive(),
-			severity: z.enum(['must-fix', 'nice-to-have']),
-			body: z.string().trim().min(1)
-		})
-	)
+	confidence: z.number().int().min(1).max(5),
+	confidenceReason: text,
+	keyPoints: z.array(text).min(1),
+	diagram: z.string().optional(),
+	files: z.array(z.object({ path: text, change: text })),
+	findings: z.array(findingSchema)
+});
+
+const existingSchema = z.object({
+	path: z.string(),
+	line: z.number().int().nullable()
 });
 
 export type Review = z.infer<typeof reviewSchema>;
 export type Finding = Review['findings'][number];
+export const MAX_KEY_POINTS = 6;
+
+const DIAGRAM_KEYWORDS = [
+	'sequenceDiagram',
+	'flowchart',
+	'graph',
+	'classDiagram',
+	'stateDiagram',
+	'erDiagram',
+	'journey',
+	'gantt',
+	'pie'
+];
+
+export function cleanDiagram(source: string | undefined) {
+	if (source === undefined || source.includes('```')) return undefined;
+	const trimmed = source.trim();
+	const first = trimmed.split('\n').find((l) => l.trim() !== '' && !l.trim().startsWith('%%'));
+	if (!first) return undefined;
+	const keyword = first.trim().split(/[\s;]/)[0];
+	return DIAGRAM_KEYWORDS.includes(keyword) ? trimmed : undefined;
+}
 export type DiffLines = Map<string, Set<number>>;
 
-export type InlineComment = { path: string; line: number; side: 'RIGHT'; body: string };
+export type InlineComment = {
+	path: string;
+	line: number;
+	side: 'RIGHT';
+	body: string;
+	start_line?: number;
+	start_side?: 'RIGHT';
+};
+export type ExistingComment = { path: string; line: number };
 
-const SEVERITY_LABEL = { 'must-fix': 'Must fix', 'nice-to-have': 'Nice to have' } as const;
+export const MAX_COMMENTS = 8;
+export const MAX_FILES = 10;
+export const BLOCK_START = '<!-- ai-review:start -->';
+export const BLOCK_END = '<!-- ai-review:end -->';
 
 export function parseReview(text: string): Review {
 	const start = text.indexOf('{');
@@ -37,7 +89,7 @@ export function parseReview(text: string): Review {
 	if (!result.success) {
 		throw new Error(`Review JSON has the wrong shape: ${z.prettifyError(result.error)}`);
 	}
-	return result.data;
+	return { ...result.data, diagram: cleanDiagram(result.data.diagram) };
 }
 
 function unquote(path: string) {
@@ -81,6 +133,23 @@ export function parseDiffLines(diff: string): DiffLines {
 	return files;
 }
 
+export function parseExistingComments(text: string): ExistingComment[] {
+	const comments: ExistingComment[] = [];
+	for (const line of text.split('\n')) {
+		if (!line.trim()) continue;
+		const parsed = existingSchema.safeParse(JSON.parse(line));
+		if (parsed.success && parsed.data.line !== null) {
+			comments.push({ path: parsed.data.path, line: parsed.data.line });
+		}
+	}
+	return comments;
+}
+
+export function dropExisting(findings: Finding[], existing: ExistingComment[]) {
+	const seen = new Set(existing.map((c) => `${c.path}:${String(c.line)}`));
+	return findings.filter((f) => !seen.has(`${f.path}:${String(f.line)}`));
+}
+
 export function splitFindings(findings: Finding[], diffLines: DiffLines) {
 	const inline: Finding[] = [];
 	const loose: Finding[] = [];
@@ -91,39 +160,123 @@ export function splitFindings(findings: Finding[], diffLines: DiffLines) {
 	return { inline, loose };
 }
 
-export function toInlineComment(finding: Finding): InlineComment {
+export function capFindings(findings: Finding[]) {
+	const ranked = [
+		...findings.filter((f) => f.severity === 'must-fix'),
+		...findings.filter((f) => f.severity === 'nice-to-have')
+	];
 	return {
-		path: finding.path,
-		line: finding.line,
-		side: 'RIGHT',
-		body: `**${SEVERITY_LABEL[finding.severity]}**\n\n${finding.body}`
+		kept: ranked.slice(0, MAX_COMMENTS),
+		omitted: Math.max(0, ranked.length - MAX_COMMENTS)
 	};
 }
 
-export function buildBody(summary: string, inline: Finding[], loose: Finding[]) {
-	const sections: string[] = [summary];
-	for (const severity of ['must-fix', 'nice-to-have'] as const) {
-		const lines: string[] = [];
-		for (const finding of inline.filter((f) => f.severity === severity)) {
-			const firstLine = finding.body.split('\n')[0];
-			lines.push(`- \`${finding.path}:${String(finding.line)}\` ${firstLine}`);
-		}
-		for (const finding of loose.filter((f) => f.severity === severity)) {
-			lines.push(
-				`- \`${finding.path}:${String(finding.line)}\` (not on a changed line) ${finding.body}`
-			);
-		}
-		if (lines.length > 0) sections.push(`**${SEVERITY_LABEL[severity]}**\n${lines.join('\n')}`);
+function rangeInDiff(finding: Finding, diffLines: DiffLines) {
+	const lines = diffLines.get(finding.path);
+	if (!lines) return false;
+	const start = finding.startLine ?? finding.line;
+	if (start > finding.line) return false;
+	for (let n = start; n <= finding.line; n += 1) {
+		if (!lines.has(n)) return false;
 	}
-	return sections.join('\n\n');
+	return true;
 }
 
-export function buildPayload(review: Review, diffLines: DiffLines, headSha: string) {
-	const { inline, loose } = splitFindings(review.findings, diffLines);
+export function toInlineComment(finding: Finding, diffLines: DiffLines): InlineComment {
+	const rangeOk = finding.startLine !== undefined && rangeInDiff(finding, diffLines);
+	const suggestionOk =
+		finding.suggestion !== undefined &&
+		finding.suggestion !== '' &&
+		!finding.suggestion.includes('```') &&
+		(finding.startLine === undefined || rangeOk);
+	const fix = suggestionOk
+		? `\`\`\`suggestion\n${finding.suggestion ?? ''}\n\`\`\``
+		: finding.fixText
+			? `Fix: ${finding.fixText}`
+			: '';
+	const comment: InlineComment = {
+		path: finding.path,
+		line: finding.line,
+		side: 'RIGHT',
+		body: fix ? `${finding.body}\n\n${fix}` : finding.body
+	};
+	if (rangeOk && finding.startLine !== finding.line) {
+		comment.start_line = finding.startLine;
+		comment.start_side = 'RIGHT';
+	}
+	return comment;
+}
+
+function cell(text: string) {
+	return text.replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim();
+}
+
+function looseFix(finding: Finding) {
+	if (finding.fixText) return finding.fixText;
+	const replacement = (finding.suggestion ?? '').trim().replace(/\s+/g, ' ');
+	return replacement ? `Replace with \`${replacement}\`.` : '';
+}
+
+export function buildBlock(
+	review: Review,
+	loose: Finding[],
+	omitted: number,
+	hasFindings: boolean
+) {
+	const parts = [`**Confidence: ${String(review.confidence)}/5**\n${review.confidenceReason}`];
+	const points = review.keyPoints.slice(0, MAX_KEY_POINTS).map((p) => `- ${cell(p)}`);
+	parts.push(['**Key points**', '', ...points].join('\n'));
+	if (review.diagram) parts.push(`\`\`\`mermaid\n${review.diagram}\n\`\`\``);
+	const files = review.files.slice(0, MAX_FILES);
+	if (files.length > 0) {
+		const rows = files.map((f) => `| \`${cell(f.path)}\` | ${cell(f.change)} |`);
+		parts.push(
+			['**Important files changed**', '', '| File | Change |', '| --- | --- |', ...rows].join('\n')
+		);
+	}
+	const notes = loose.map((f) => {
+		const fix = looseFix(f);
+		return `- \`${f.path}\` line ${String(f.line)}: ${cell(f.body)}${fix ? ` Fix: ${cell(fix)}` : ''}`;
+	});
+	if (omitted > 0) {
+		notes.push(
+			`- ${String(omitted)} more lower-priority ${omitted === 1 ? 'note was' : 'notes were'} left out.`
+		);
+	}
+	if (notes.length > 0) parts.push(notes.join('\n'));
+	if (!hasFindings) parts.push('Nothing worth changing before merge.');
+	return `${BLOCK_START}\n### AI review\n\n${parts.join('\n\n')}\n${BLOCK_END}`;
+}
+
+export function replaceBlock(body: string, block: string) {
+	const start = body.indexOf(BLOCK_START);
+	const end = body.indexOf(BLOCK_END);
+	if (start !== -1 && end > start) {
+		return body.slice(0, start) + block + body.slice(end + BLOCK_END.length);
+	}
+	const trimmed = body.trimEnd();
+	return trimmed ? `${trimmed}\n\n${block}\n` : `${block}\n`;
+}
+
+export function buildPlan(
+	review: Review,
+	diffLines: DiffLines,
+	headSha: string,
+	existing: ExistingComment[]
+) {
+	const fresh = dropExisting(review.findings, existing);
+	const { kept, omitted } = capFindings(fresh);
+	const { inline, loose } = splitFindings(kept, diffLines);
 	return {
-		commit_id: headSha,
-		event: 'COMMENT' as const,
-		body: buildBody(review.summary, inline, loose),
-		comments: inline.map(toInlineComment)
+		block: buildBlock(review, loose, omitted, fresh.length > 0),
+		review:
+			inline.length > 0
+				? {
+						commit_id: headSha,
+						event: 'COMMENT' as const,
+						body: '',
+						comments: inline.map((f) => toInlineComment(f, diffLines))
+					}
+				: null
 	};
 }

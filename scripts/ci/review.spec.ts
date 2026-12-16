@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
-	buildBody,
-	buildPayload,
+	BLOCK_START,
+	BLOCK_END,
+	buildBlock,
+	buildPlan,
+	capFindings,
+	dropExisting,
 	parseDiffLines,
+	parseExistingComments,
 	parseReview,
+	replaceBlock,
 	splitFindings,
+	toInlineComment,
 	type Finding
 } from './review';
 
@@ -36,56 +43,99 @@ const diff = [
 	''
 ].join('\n');
 
+const meta = {
+	confidence: 4,
+	confidenceReason: 'Small change with tests.',
+	keyPoints: ['Adds a guard for empty input.', 'Moves parsing into one place.'],
+	files: [{ path: 'src/a.ts', change: 'Adds the guard' }]
+};
+
 const finding = (over: Partial<Finding> = {}): Finding => ({
 	path: 'src/a.ts',
 	line: 11,
 	severity: 'must-fix',
-	body: 'Broken when empty.\nUse a guard.',
+	body: 'Breaks when the list is empty.',
+	fixText: 'Return early when it is empty.',
 	...over
 });
 
 describe('parseReview', () => {
-	const valid = { summary: 'Looks fine', findings: [finding()] };
+	const valid = { ...meta, findings: [finding()] };
 
 	it('parses plain JSON', () => {
-		expect(parseReview(JSON.stringify(valid))).toEqual(valid);
+		expect(parseReview(JSON.stringify(valid))).toEqual({ ...valid, diagram: undefined });
 	});
 
 	it('parses JSON inside a code fence with chatter around it', () => {
 		const text = `Here you go\n\`\`\`json\n${JSON.stringify(valid)}\n\`\`\`\nDone`;
-		expect(parseReview(text)).toEqual(valid);
+		expect(parseReview(text).findings).toEqual(valid.findings);
 	});
 
 	it('accepts an empty findings list', () => {
-		expect(parseReview('{"summary":"No important issues found.","findings":[]}').findings).toEqual(
-			[]
-		);
+		expect(parseReview(JSON.stringify({ ...meta, findings: [] })).findings).toEqual([]);
 	});
 
+	it('keeps a valid diagram and drops an invalid one', () => {
+		const ok = parseReview(JSON.stringify({ ...valid, diagram: 'sequenceDiagram\n  A->>B: hi' }));
+		expect(ok.diagram).toBe('sequenceDiagram\n  A->>B: hi');
+		const flow = parseReview(
+			JSON.stringify({ ...valid, diagram: '%%{init: {}}%%\nflowchart TD\n A-->B' })
+		);
+		expect(flow.diagram).toContain('flowchart TD');
+		for (const bad of ['', '   ', 'hello world', '```mermaid\nflowchart TD\n```']) {
+			expect(parseReview(JSON.stringify({ ...valid, diagram: bad })).diagram).toBeUndefined();
+		}
+	});
+
+	const finding1 = { path: 'a', line: 1, severity: 'must-fix', body: 'b', fixText: 'f' };
 	it.each([
 		['empty text', '', /No JSON object/],
 		['no braces', 'nothing here', /No JSON object/],
-		['broken JSON', '{"summary": ', /No JSON object|not valid JSON/],
-		['broken JSON body', '{"summary": "x",}', /not valid JSON/],
-		['missing summary', '{"findings":[]}', /wrong shape/],
-		['blank summary', '{"summary":"  ","findings":[]}', /wrong shape/],
+		['broken JSON body', '{"keyPoints": [],}', /not valid JSON/],
+		[
+			'missing confidence',
+			JSON.stringify({ ...meta, confidence: undefined, findings: [] }),
+			/wrong shape/
+		],
+		[
+			'confidence out of range',
+			JSON.stringify({ ...meta, confidence: 6, findings: [] }),
+			/wrong shape/
+		],
+		['no key points', JSON.stringify({ ...meta, keyPoints: [], findings: [] }), /wrong shape/],
+		[
+			'blank reason',
+			JSON.stringify({ ...meta, confidenceReason: ' ', findings: [] }),
+			/wrong shape/
+		],
 		[
 			'bad severity',
-			'{"summary":"x","findings":[{"path":"a","line":1,"severity":"high","body":"b"}]}',
+			JSON.stringify({ ...meta, findings: [{ ...finding1, severity: 'high' }] }),
 			/wrong shape/
 		],
 		[
 			'non-integer line',
-			'{"summary":"x","findings":[{"path":"a","line":1.5,"severity":"must-fix","body":"b"}]}',
+			JSON.stringify({ ...meta, findings: [{ ...finding1, line: 1.5 }] }),
 			/wrong shape/
 		],
+		['line zero', JSON.stringify({ ...meta, findings: [{ ...finding1, line: 0 }] }), /wrong shape/],
 		[
-			'line zero',
-			'{"summary":"x","findings":[{"path":"a","line":0,"severity":"must-fix","body":"b"}]}',
-			/wrong shape/
+			'finding without a fix',
+			JSON.stringify({ ...meta, findings: [{ ...finding1, fixText: undefined }] }),
+			/suggestion or a fixText/
+		],
+		[
+			'finding with a blank fix',
+			JSON.stringify({ ...meta, findings: [{ ...finding1, fixText: ' ', suggestion: '  ' }] }),
+			/suggestion or a fixText/
 		]
 	])('rejects %s', (_name, text, message) => {
 		expect(() => parseReview(text)).toThrow(message);
+	});
+
+	it('accepts a suggestion alone as the fix', () => {
+		const f = { ...finding1, fixText: undefined, suggestion: 'x' };
+		expect(parseReview(JSON.stringify({ ...meta, findings: [f] })).findings).toHaveLength(1);
 	});
 });
 
@@ -143,42 +193,213 @@ describe('splitFindings', () => {
 	});
 });
 
-describe('buildBody and buildPayload', () => {
-	it('groups findings under Must fix and Nice to have', () => {
-		const body = buildBody(
-			'Summary',
-			[finding(), finding({ severity: 'nice-to-have', body: 'Rename.' })],
-			[finding({ path: 'x.ts', line: 3, body: 'Elsewhere.' })]
+describe('dedupe and caps', () => {
+	it('parses existing comments from JSON lines and skips ones without a line', () => {
+		const text = '{"path":"a.ts","line":3,"body":"x"}\n\n{"path":"b.ts","line":null}\n';
+		expect(parseExistingComments(text)).toEqual([{ path: 'a.ts', line: 3 }]);
+	});
+
+	it('drops findings on the same path and line as an existing comment', () => {
+		const kept = dropExisting(
+			[finding({ line: 11 }), finding({ line: 12 })],
+			[{ path: 'src/a.ts', line: 11 }]
 		);
-		expect(body).toBe(
+		expect(kept.map((f) => f.line)).toEqual([12]);
+	});
+
+	it('keeps must-fix findings first and counts the rest', () => {
+		const many = Array.from({ length: 10 }, (_, i) =>
+			finding({ line: i + 1, severity: i < 2 ? 'nice-to-have' : 'must-fix' })
+		);
+		const { kept, omitted } = capFindings(many);
+		expect(kept).toHaveLength(8);
+		expect(kept.every((f) => f.severity === 'must-fix')).toBe(true);
+		expect(omitted).toBe(2);
+	});
+});
+
+describe('PR description block', () => {
+	const review = { ...meta, diagram: undefined, findings: [] };
+	const block = buildBlock(review, [], 0, true);
+
+	it('lists heading, confidence, key points and the files table in order', () => {
+		const order = [
+			`${BLOCK_START}\n### AI review`,
+			'**Confidence: 4/5**\nSmall change with tests.',
+			'**Key points**\n\n- Adds a guard for empty input.\n- Moves parsing into one place.',
+			'**Important files changed**\n\n| File | Change |\n| --- | --- |\n| `src/a.ts` | Adds the guard |',
+			BLOCK_END
+		];
+		let at = -1;
+		for (const part of order) {
+			const next = block.indexOf(part);
+			expect(next).toBeGreaterThan(at);
+			at = next;
+		}
+	});
+
+	it('includes a mermaid diagram between key points and files when given', () => {
+		const text = buildBlock({ ...review, diagram: 'flowchart TD\n A-->B' }, [], 0, true);
+		expect(text).toContain('```mermaid\nflowchart TD\n A-->B\n```');
+		expect(text.indexOf('```mermaid')).toBeGreaterThan(text.indexOf('**Key points**'));
+		expect(text.indexOf('```mermaid')).toBeLessThan(text.indexOf('**Important files changed**'));
+	});
+
+	it('has no diagram section when none is given', () => {
+		expect(block).not.toContain('mermaid');
+	});
+
+	it('caps key points at six', () => {
+		const keyPoints = Array.from({ length: 9 }, (_, i) => `Point ${String(i)}.`);
+		const text = buildBlock({ ...review, keyPoints }, [], 0, true);
+		expect(text).toContain('Point 5.');
+		expect(text).not.toContain('Point 6.');
+	});
+
+	it('escapes pipes, flattens newlines and caps the table rows', () => {
+		const files = Array.from({ length: 12 }, (_, i) => ({
+			path: `f${String(i)}.ts`,
+			change: 'a | b\nc'
+		}));
+		const text = buildBlock({ ...review, files }, [], 0, true);
+		expect(text).toContain('| `f0.ts` | a \\| b c |');
+		expect(text).not.toContain('f10.ts');
+	});
+
+	it('leaves out the table when there are no files', () => {
+		expect(buildBlock({ ...review, files: [] }, [], 0, true)).not.toContain('| File |');
+	});
+
+	it('says nothing needs changing when there are no findings', () => {
+		expect(buildBlock(review, [], 0, false)).toContain('Nothing worth changing before merge.');
+		expect(block).not.toContain('Nothing worth changing');
+	});
+
+	it('appends when there is no block, keeping the existing text', () => {
+		expect(replaceBlock('Intro text', block)).toBe(`Intro text\n\n${block}\n`);
+		expect(replaceBlock('', block)).toBe(`${block}\n`);
+	});
+
+	it('replaces an existing block and leaves the rest untouched', () => {
+		const old = buildBlock({ ...review, confidenceReason: 'Old.' }, [], 0, true);
+		expect(replaceBlock(`Before\n\n${old}\n\nAfter`, block)).toBe(`Before\n\n${block}\n\nAfter`);
+	});
+
+	it('lists unanchored findings with their fix, and the omitted count', () => {
+		const text = buildBlock(
+			review,
 			[
-				'Summary',
-				'**Must fix**\n- `src/a.ts:11` Broken when empty.\n- `x.ts:3` (not on a changed line) Elsewhere.',
-				'**Nice to have**\n- `src/a.ts:11` Rename.'
-			].join('\n\n')
+				finding({ path: 'x.ts', line: 3, body: 'Does this handle zero rows?' }),
+				finding({
+					path: 'y.ts',
+					line: 4,
+					body: 'Off by one.',
+					fixText: undefined,
+					suggestion: 'a + 1'
+				})
+			],
+			2,
+			true
 		);
-	});
-
-	it('returns only the summary when there are no findings', () => {
-		expect(buildBody('All good', [], [])).toBe('All good');
-	});
-
-	it('builds a COMMENT review on the head commit with inline comments only for diff lines', () => {
-		const payload = buildPayload(
-			{ summary: 'S', findings: [finding({ line: 11 }), finding({ line: 500 })] },
-			parseDiffLines(diff),
-			'abc123'
+		expect(text).toContain(
+			'- `x.ts` line 3: Does this handle zero rows? Fix: Return early when it is empty.'
 		);
-		expect(payload.commit_id).toBe('abc123');
-		expect(payload.event).toBe('COMMENT');
-		expect(payload.comments).toEqual([
+		expect(text).toContain('- `y.ts` line 4: Off by one. Fix: Replace with `a + 1`.');
+		expect(text).toContain('- 2 more lower-priority notes were left out.');
+	});
+});
+
+describe('buildPlan', () => {
+	const lines = parseDiffLines(diff);
+	const review = { ...meta, diagram: undefined };
+
+	it('posts inline comments with an empty review body and only the comment text', () => {
+		const plan = buildPlan(
+			{ ...review, findings: [finding({ line: 11 }), finding({ line: 500 })] },
+			lines,
+			'abc123',
+			[]
+		);
+		expect(plan.review?.commit_id).toBe('abc123');
+		expect(plan.review?.event).toBe('COMMENT');
+		expect(plan.review?.body).toBe('');
+		expect(plan.review?.comments).toEqual([
 			{
 				path: 'src/a.ts',
 				line: 11,
 				side: 'RIGHT',
-				body: '**Must fix**\n\nBroken when empty.\nUse a guard.'
+				body: 'Breaks when the list is empty.\n\nFix: Return early when it is empty.'
 			}
 		]);
-		expect(payload.body).toContain('(not on a changed line)');
+		expect(plan.review?.comments[0]?.body).not.toContain('src/a.ts');
+		expect(plan.block).toContain('`src/a.ts` line 500');
+	});
+
+	it('posts no review when there are no findings but still builds the block', () => {
+		const plan = buildPlan({ ...review, findings: [] }, lines, 'abc', []);
+		expect(plan.review).toBeNull();
+		expect(plan.block).toContain('Nothing worth changing before merge.');
+	});
+
+	it('posts no review when every finding repeats an existing comment', () => {
+		const plan = buildPlan({ ...review, findings: [finding({ line: 11 })] }, lines, 'abc', [
+			{ path: 'src/a.ts', line: 11 }
+		]);
+		expect(plan.review).toBeNull();
+	});
+});
+
+describe('suggestions and ranges', () => {
+	const lines = parseDiffLines(diff);
+	const withSuggestion = (over: Partial<Finding>) =>
+		finding({ fixText: undefined, suggestion: 'const x = 1;', ...over });
+
+	it('renders a suggestion block for a single line instead of fix text', () => {
+		const c = toInlineComment(withSuggestion({ line: 11 }), lines);
+		expect(c.body).toBe('Breaks when the list is empty.\n\n```suggestion\nconst x = 1;\n```');
+		expect(c.start_line).toBeUndefined();
+	});
+
+	it('prefers the suggestion when both are given', () => {
+		const c = toInlineComment(withSuggestion({ line: 11, fixText: 'Do it.' }), lines);
+		expect(c.body).toContain('```suggestion');
+		expect(c.body).not.toContain('Fix:');
+	});
+
+	it('renders fix text when there is no suggestion', () => {
+		const c = toInlineComment(finding({ line: 11 }), lines);
+		expect(c.body).toBe('Breaks when the list is empty.\n\nFix: Return early when it is empty.');
+	});
+
+	it('uses start_line for a range inside the diff', () => {
+		const c = toInlineComment(
+			withSuggestion({ startLine: 10, line: 12, suggestion: 'a\nb' }),
+			lines
+		);
+		expect(c.start_line).toBe(10);
+		expect(c.start_side).toBe('RIGHT');
+		expect(c.line).toBe(12);
+		expect(c.body).toContain('```suggestion\na\nb\n```');
+	});
+
+	it('falls back to fix text when the range leaves the diff', () => {
+		const c = toInlineComment(withSuggestion({ startLine: 5, line: 12, fixText: 'Do it.' }), lines);
+		expect(c.start_line).toBeUndefined();
+		expect(c.body).toBe('Breaks when the list is empty.\n\nFix: Do it.');
+	});
+
+	it('keeps the comment without a fix when the range is bad and there is no fix text', () => {
+		const c = toInlineComment(withSuggestion({ startLine: 5, line: 12 }), lines);
+		expect(c.body).toBe('Breaks when the list is empty.');
+	});
+
+	it('drops a reversed range', () => {
+		const c = toInlineComment(withSuggestion({ startLine: 13, line: 11 }), lines);
+		expect(c.body).not.toContain('suggestion');
+	});
+
+	it('drops a suggestion that contains a code fence', () => {
+		const c = toInlineComment(withSuggestion({ line: 11, suggestion: '```' }), lines);
+		expect(c.body).not.toContain('suggestion');
 	});
 });
