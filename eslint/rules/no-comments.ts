@@ -19,7 +19,8 @@ const COVERAGE_IGNORE = /^\s*(?:v8|c8) ignore\s+\S/;
 const VITEST_ENV = /^\s*@vitest-environment\s+\S/;
 const WHY = /^WHY:\s*\S/;
 const CONFIG_FILE = /\.config\.(?:js|mjs|cjs)$/;
-const SINGLE_TYPE_TAG = /^@(?:type\s*\{[\s\S]*\}|import\s+\S[\s\S]*)$/;
+const TYPE_TAG = /^@type\s*(?=\{)/;
+const IMPORT_TAG = /^@import\s+\S[\s\S]*$/;
 const OTHER_TAG = /\n\s*@\w/;
 
 const hasWhy = (text: string) => WHY.test(text.replace(/^[\s*]+/, ''));
@@ -34,12 +35,26 @@ function isEslintDirective(text: string, isBlock: boolean) {
 	return isBlock && (ESLINT_CONFIG.test(text) || GLOBALS.test(text));
 }
 
+function endsWithBalancedBraces(text: string) {
+	let depth = 0;
+	for (let i = 0; i < text.length; i++) {
+		if (text[i] === '{') depth++;
+		else if (text[i] === '}') depth--;
+		if (depth === 0 && i < text.length - 1) return false;
+		if (depth < 0) return false;
+	}
+	return depth === 0;
+}
+
 function isSingleTypeTag(text: string) {
 	const body = text
 		.replace(/^\*/, '')
 		.replace(/\n\s*\*/g, '\n')
 		.trim();
-	return SINGLE_TYPE_TAG.test(body) && !OTHER_TAG.test(body);
+	if (OTHER_TAG.test(body)) return false;
+	if (IMPORT_TAG.test(body)) return true;
+	const match = TYPE_TAG.exec(body);
+	return match !== null && endsWithBalancedBraces(body.slice(match[0].length));
 }
 
 function isAllowedScriptComment(

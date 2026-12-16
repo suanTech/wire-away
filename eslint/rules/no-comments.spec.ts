@@ -1,26 +1,30 @@
-import { RuleTester } from 'eslint';
+import { Linter, RuleTester } from 'eslint';
 import svelteParser from 'svelte-eslint-parser';
 import { describe, expect, it } from 'vitest';
 import rule from './no-comments';
 
-const withAssertion = (run: () => unknown) => async () => {
-	await run();
-	expect(true).toBe(true);
+const finishes = (run: () => unknown) => async () => {
+	await expect(Promise.resolve().then(run)).resolves.toBeUndefined();
 };
 RuleTester.describe = describe;
 RuleTester.it = (name: string, run: () => unknown) => {
-	it(name, withAssertion(run));
+	it(name, finishes(run));
 };
 RuleTester.itOnly = (name: string, run: () => unknown) => {
-	it.only(name, withAssertion(run));
+	it.only(name, finishes(run));
 };
 
 const tester = new RuleTester({ languageOptions: { ecmaVersion: 2022, sourceType: 'module' } });
 const svelteTester = new RuleTester({
 	languageOptions: { parser: svelteParser, ecmaVersion: 2022, sourceType: 'module' }
 });
-const one = [{ messageId: 'noComment' as const }];
-const two = [...one, ...one];
+const at = (line: number, column: number, endLine = line, endColumn?: number) => [
+	{ messageId: 'noComment' as const, line, column, endLine, ...(endColumn ? { endColumn } : {}) }
+];
+const bare = (line: number) => at(line, 1);
+const notFound = (rule: string) => ({
+	message: new RegExp(`^Definition for rule '${rule}' was not found\\.$`)
+});
 
 tester.run('no-comments', rule, {
 	valid: [
@@ -52,29 +56,90 @@ tester.run('no-comments', rule, {
 		{ code: '/**\n * @type {import("x").Y}\n */\nexport default {};', filename: 'x.config.cjs' }
 	],
 	invalid: [
-		{ code: '// hello\nconst a = 1;', errors: one },
-		{ code: '/* hello */\nconst a = 1;', errors: one },
-		{ code: '/** docs */\nconst a = 1;', errors: one },
-		{ code: '// @ts-ignore\nconst a = 1;', errors: one },
-		{ code: '// @ts-check because\nconst a = 1;', errors: one },
-		{ code: 'const a = 1; // trailing', errors: one },
-		{ code: '// why: lowercase\nconst a = 1;', errors: one },
-		{ code: '// WHY:\nconst a = 1;', errors: one },
-		{ code: '// one\n// two\nconst a = 1;', errors: two },
-		{ code: '// eslint-disable-next-line local/no-comments\n// hi\nconst a = 1;', errors: 3 },
-		{ code: '/* eslint-disable no-console, local/no-comments */\nconst a = 1;', errors: 2 },
-		{ code: '// eslint-disable-next-line no-console because\nconsole.log(1);', errors: 2 },
-		{ code: '// eslint-env node\nconst a = 1;', errors: one },
-		{ code: '// global foo\nconst a = 1;', errors: one },
-		{ code: '// exported foo\nconst a = 1;', errors: one },
-		{ code: '/** @type {number} */\nconst a = 1;', filename: 'x.ts', errors: one },
-		{ code: '/** @type {number} */\nexport default 1;', filename: 'x.js', errors: one },
+		{ code: '// hello\nconst a = 1;', errors: at(1, 1, 1, 9) },
+		{ code: '/* hello */\nconst a = 1;', errors: at(1, 1, 1, 12) },
+		{ code: '/** docs */\nconst a = 1;', errors: at(1, 1, 1, 12) },
+		{ code: '// @ts-ignore\nconst a = 1;', errors: bare(1) },
+		{ code: '// @ts-check because\nconst a = 1;', errors: bare(1) },
+		{ code: '// x @ts-expect-error\nconst a = 1;', errors: bare(1) },
+		{ code: 'const a = 1; // trailing', errors: at(1, 14, 1, 25) },
+		{ code: '// why: lowercase\nconst a = 1;', errors: bare(1) },
+		{ code: '// WHY:\nconst a = 1;', errors: bare(1) },
+		{ code: '// note WHY: x\nconst a = 1;', errors: bare(1) },
+		{
+			code: '// one\n// two\nconst a = 1;',
+			errors: [...bare(1), ...bare(2)]
+		},
+		{
+			code: '// eslint-disable-next-line local/no-comments\n// hi\nconst a = 1;',
+			errors: [notFound('local/no-comments'), ...bare(1), ...bare(2)]
+		},
+		{
+			code: '/* eslint-disable no-console, local/no-comments */\nconst a = 1;',
+			errors: [notFound('local/no-comments'), ...bare(1)]
+		},
+		{
+			code: '// eslint-disable-next-line no-console because\nconsole.log(1);',
+			errors: [notFound('no-console because'), ...bare(1)]
+		},
+		{ code: '// eslint-env node\nconst a = 1;', errors: bare(1) },
+		{ code: '// global foo\nconst a = 1;', errors: bare(1) },
+		{ code: '/* global */\nconst a = 1;', errors: bare(1) },
+		{ code: '// exported foo\nconst a = 1;', errors: bare(1) },
+		{ code: '/* v8 ignore */\nconst a = 1;', errors: bare(1) },
+		{ code: '// prettier-ignore because\nconst a = 1;', errors: bare(1) },
+		{ code: '// svelte-ignore\nconst a = 1;', errors: bare(1) },
+		{ code: '/*/ <reference types="vite/client" /> */\nconst a = 1;', errors: bare(1) },
+		{ code: '/** @type {number} */\nconst a = 1;', filename: 'x.ts', errors: bare(1) },
+		{ code: '/** @type {number} */\nexport default 1;', filename: 'x.js', errors: bare(1) },
+		{ code: '/** @type {X} */\nexport default 1;', filename: 'x.config.ts', errors: bare(1) },
+		{ code: '// @type {X}\nexport default 1;', filename: 'x.config.js', errors: bare(1) },
+		{ code: '/** @type {X} prose */\nexport default 1;', filename: 'x.config.js', errors: bare(1) },
+		{
+			code: '/** @type {X} and {Y} */\nexport default 1;',
+			filename: 'x.config.js',
+			errors: bare(1)
+		},
 		{
 			code: '/**\n * @type {number}\n * @param {string} x\n */\nexport default 1;',
 			filename: 'x.config.js',
-			errors: one
+			errors: at(1, 1, 4, 4)
 		}
 	]
+});
+
+describe('through the real linter', () => {
+	const lint = (code: string) =>
+		new Linter().verify(code, {
+			plugins: { local: { rules: { 'no-comments': rule } } },
+			rules: { 'local/no-comments': 'error' }
+		});
+	const own = (code: string) =>
+		lint(code)
+			.filter((m) => m.ruleId === 'local/no-comments')
+			.map((m) => [m.line, m.column, m.messageId]);
+
+	it('reports a next-line directive that names this rule', () => {
+		expect(own('// eslint-disable-next-line local/no-comments\nconst a = 1;')).toEqual([
+			[1, 1, 'noComment']
+		]);
+	});
+
+	it('reports a directive for another rule that has a reason in the wrong place', () => {
+		expect(own('// eslint-disable-next-line no-console because\nconsole.log(1);')).toEqual([
+			[1, 1, 'noComment']
+		]);
+	});
+
+	it('reports eslint-env, which ESLint itself also rejects', () => {
+		const messages = lint('/* eslint-env node */\nconst a = 1;');
+		expect(messages.some((m) => m.fatal === true)).toBe(true);
+		expect(own('/* eslint-env node */\nconst a = 1;')).toEqual([[1, 1, 'noComment']]);
+	});
+
+	it('allows a directive for other rules', () => {
+		expect(own('// eslint-disable-next-line no-console\nconsole.log(1);')).toEqual([]);
+	});
 });
 
 svelteTester.run('no-comments (svelte)', rule, {
@@ -84,23 +149,41 @@ svelteTester.run('no-comments (svelte)', rule, {
 		{ code: '<!-- svelte-ignore a11y_hidden -->\n<div>hi</div>', filename: 'a.svelte' },
 		{ code: '<!-- prettier-ignore -->\n<div>hi</div>', filename: 'a.svelte' },
 		{
+			code: '<div>hi</div>\n<style>\n/* prettier-ignore */\ndiv { color: red; }\n</style>',
+			filename: 'a.svelte'
+		},
+		{
 			code: '<div>hi</div>\n<style>\n/* WHY: reason */\ndiv { color: red; }\n</style>',
 			filename: 'a.svelte'
 		},
 		{ code: '<script>\n// WHY: reason\nlet a = 1;\n</script>', filename: 'a.svelte' }
 	],
 	invalid: [
-		{ code: '<!-- hello -->\n<div>hi</div>', filename: 'a.svelte', errors: one },
+		{
+			code: '<!-- hello -->\n<div>hi</div>',
+			filename: 'a.svelte',
+			errors: at(1, 1, 1, 15)
+		},
+		{ code: '<!-- svelte-ignore -->\n<div>hi</div>', filename: 'a.svelte', errors: bare(1) },
 		{
 			code: '<div>hi</div>\n<style>\n/* hello */\ndiv { color: red; }\n</style>',
 			filename: 'a.svelte',
-			errors: one
+			errors: at(3, 1, 3, 12)
 		},
-		{ code: '<script>\n// hello\nlet a = 1;\n</script>', filename: 'a.svelte', errors: one },
+		{
+			code: '<div>hi</div>\n<style>\n/* WHY: ok */ div { color: red; } /* bad */\n</style>',
+			filename: 'a.svelte',
+			errors: at(3, 35, 3, 44)
+		},
+		{
+			code: '<script>\n// hello\nlet a = 1;\n</script>',
+			filename: 'a.svelte',
+			errors: at(2, 1, 2, 9)
+		},
 		{
 			code: '<!-- a -->\n<script>\n// b\n</script>\n<style>\n/* c */\n</style>',
 			filename: 'a.svelte',
-			errors: [...two, ...one]
+			errors: [...at(1, 1, 1, 11), ...at(3, 1, 3, 5), ...at(6, 1, 6, 8)]
 		}
 	]
 });

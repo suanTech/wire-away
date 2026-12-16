@@ -285,7 +285,12 @@ describe('database', () => {
 		const page = (pageNumber: number) =>
 			db
 				.insert(s.pages)
-				.values({ assetId: a.asset.id, jobId: a.job.id, pageNumber, storageKey: `p${pageNumber}` });
+				.values({
+					assetId: a.asset.id,
+					jobId: a.job.id,
+					pageNumber,
+					storageKey: `p${String(pageNumber)}`
+				});
 		expect(await constraintOf(page(0))).toBe('pages_page_number_min');
 		expect(await constraintOf(page(2))).toBeNull();
 	});
