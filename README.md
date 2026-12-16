@@ -41,6 +41,10 @@ pnpm dev
 
 `pnpm check` runs typecheck, lint and tests. `pnpm db:generate` creates a migration after a schema change. `pnpm db:down` stops the local database.
 
+## CI
+
+Open pull requests as drafts while working; the secret scan and `pnpm check` run on every push. Mark the PR "Ready for review" to run the AI review once both pass; comment `/review` (owner only) to re-run it, which also re-runs the checks first.
+
 ## Plans
 
 - [MVP specification](docs/MVP.md)
