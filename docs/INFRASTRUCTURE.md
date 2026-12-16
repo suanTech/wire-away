@@ -1,102 +1,146 @@
-# Wire Away — infrastructure plan (lean v1)
+# Wire Away — infrastructure plan
 
-Status: lean single-app architecture selected for lowest cost and operational simplicity. No cloud resources have been created yet.
+Status: decided 2026-12-16. This is the production setup, not a laptop-only proof of concept. One server in Sydney runs the app and the database; files and backups live in S3 in Sydney. No cloud resources have been created yet.
 
-## Initial topology
+## Topology
 
 ```text
-Browser ── Supabase Auth
+Browser ── Google sign-in (OpenID Connect)
    │
    ▼
-HTTPS (managed by host / reverse proxy)
+HTTPS
    │
-Single Node.js container (SvelteKit via adapter-node)
-   ├── Web UI + server form actions + export endpoints
-   └── In-process analysis runner (bounded concurrency)
+AWS Lightsail instance, Sydney (ap-southeast-2), ~2 GB RAM
+   ├── TLS reverse proxy (e.g. Caddy, automatic certificates)
+   ├── SvelteKit app (adapter-node)
+   │     ├── Web UI + server form actions + export endpoints
+   │     └── In-process analysis runner (bounded concurrency)
+   └── PostgreSQL 17 (app records, sessions, analysis run state)
           │
-          ├── Supabase PostgreSQL (application records + analysis run state)
-          ├── Supabase Storage (private buckets for drawings, photos, exports)
-          └── Vision-capable AI provider (e.g. Gemini Flash)
+          ├── AWS S3, Sydney: private bucket for drawings, photos, exports
+          ├── AWS S3, Sydney: nightly pg_dump backups
+          └── Gemini (vision model for drawing extraction)
 ```
 
-One repository, one SvelteKit process, one Supabase project. Avoid running a separate worker container, separate AWS S3 account, Redis, or reverse proxy until actual usage justifies them.
+One repository, one server, one app process, one database. No Redis, separate worker or load balancer until real usage needs them.
 
 ## Hosting
 
-- Deploy the SvelteKit app (`@sveltejs/adapter-node`) on a single low-cost host: **Fly.io / Railway (~US$5/mo)** or a **small AWS Lightsail instance (~US$5–7/mo)**.
-- Treat the container/instance as replaceable: business records and uploaded files must never depend on local disk.
-- Use temporary disk only for bounded document/image processing and clean up in `finally` blocks.
-- Keep secrets in platform environment variables—never in images, source control, or client-bundled code.
+- One **AWS Lightsail** instance in **Sydney (ap-southeast-2)**, ~2 GB RAM, ~US$10–12/mo.
+- It runs the SvelteKit app (`@sveltejs/adapter-node`) and PostgreSQL side by side.
+- Turn on **Lightsail automatic snapshots** (~US$1–2/mo). They are a second safety net, not the main backup.
+- Drawings and exports never live on the server's disk. Use temporary disk only for bounded document/image processing and clean up in `finally` blocks.
+- Keep secrets in environment variables on the server, never in source control or client-bundled code.
+- **Durability over availability.** 99% uptime is fine (a few hours of downtime a month). Losing customer data is not.
 
-## Database and authentication
+## Database
 
-- **Supabase Auth** manages sign-in, starting with invitation-only onboarding.
-- **Sign-in method: Google OAuth** ("Continue with Google") via Supabase's Google provider. No passwords to store or reset.
-  - Invite-only still applies: a Google sign-in only gets into a workspace if that email has a pending invite or an existing membership. Anyone else sees a "no access, ask your admin" screen and no company data.
-  - Match invites on the verified Google email (case-insensitive). Consider allowing a company's Google Workspace domain as an alternative to per-person invites later.
-  - Keep email magic-link as a fallback for staff without Google accounts only if the pilot needs it.
-- **Supabase PostgreSQL** holds companies, memberships, jobs, documents, revisions, analysis runs, component observations, review state, materials lists, and audit events.
-- Enforce company isolation in server-side queries (`src/lib/server/db/`), RLS policies where applicable, and same-company relational constraints.
-- Keep service-role credentials strictly inside `src/lib/server/` (SvelteKit statically blocks client imports from `$lib/server`).
-- Use TLS for remote database connections and a bounded connection pool.
+- **PostgreSQL 17**, self-hosted on the Lightsail instance. Only the app connects to it; the port is not open to the internet.
+- **Drizzle ORM** with the `postgres` (postgres-js) driver in the app. Code lives in `src/lib/server/db/`.
+- Migrations with **drizzle-kit**: `pnpm db:generate` creates them, `pnpm db:migrate` applies them. Run migrations as part of each deploy.
+- Holds companies, memberships, invites, sessions, jobs, documents, revisions, analysis runs, component observations, review state, materials lists, and audit events.
+- Enforce company isolation in server-side queries and with same-company relational constraints.
+- Database credentials stay inside `src/lib/server/` (SvelteKit blocks client imports from `$lib/server`).
+- Use a bounded connection pool.
+
+## Sign-in
+
+- **Google sign-in** ("Continue with Google") over **OpenID Connect**, with `state` and **PKCE** checks, using a maintained OIDC library (to be confirmed). No passwords to store or reset.
+- Sessions are our own: a `sessions` table in PostgreSQL, referenced by a secure, HTTP-only cookie. Deleting a row signs that person out, so sessions can be revoked at any time.
+- **Invite-only:** a Google sign-in only gets in if the verified Google email (case-insensitive) matches a pending invite or an existing membership. Anyone else sees a "no access, ask your admin" screen and no company data.
+- Later, if needed: allow a company's Google Workspace domain instead of per-person invites, or an email sign-in link for staff without Google accounts.
 
 ## Storage
 
-- Use **private Supabase Storage buckets** (separate dev and pilot-prod projects) with public access disabled.
-- Store object keys and metadata in PostgreSQL, not binary drawing files or permanent public URLs.
-- Issue short-lived signed upload/download URLs only after server-side company permission checks.
+- **AWS S3 in Sydney**, private bucket, public access blocked.
+- Store object keys and metadata in PostgreSQL, never binary files or permanent public URLs.
+- Issue **short-lived signed upload/download URLs** only after a server-side workshop permission check.
 - Use unpredictable object keys; never rely on path prefixes alone for authorisation.
-- Validate uploaded file type, size, and page count before triggering analysis.
+- Validate uploaded file type, size, and page count before starting analysis.
 - Do not log signed URLs, drawings, or credentials.
+- Keep storage behind one module (`src/lib/server/storage/`) so the rest of the app doesn't know it's S3.
 
-*(If storage volume or egress grows later, swap `src/lib/server/storage/` to Cloudflare R2 or private AWS S3 behind the same storage interface.)*
+## Backups and restore
+
+- **Nightly `pg_dump`**, copied off the server to S3 in Sydney (a separate prefix or bucket from customer files). Keep a rolling window, e.g. 30 daily dumps.
+- **Lightsail snapshots** of the whole instance as a second safety net.
+- Uploaded files are already in S3; turn on bucket versioning so an accidental delete or overwrite can be undone.
+- **Restore drill before launch:** build a fresh server from a dump and the S3 bucket, and check the app works. Write down the steps. Repeat after major changes.
+- Once real customers depend on it, consider **point-in-time recovery** (WAL archiving to S3) so we lose minutes, not up to a day.
 
 ## Analysis execution (in-process first)
 
-For a single-company pilot processing tens of drawing sets per month, an in-process async runner inside the SvelteKit Node server avoids operating a second process:
+For a single workshop processing tens of drawing sets a month, the analysis runner lives inside the SvelteKit Node process:
 
-- Create an `analysis_runs` row (`queued` → `running` → `completed` / `partial` / `failed`) in PostgreSQL before kicking off processing.
-- Enforce low explicit concurrency (e.g. 1–2 active runs) and per-company submission limits.
-- Make writes idempotent via `analysis_run_id` and transactional persistence so retries never duplicate accepted components.
+- Create an `analysis_runs` row (`queued` → `running` → `completed` / `partial` / `failed`) in PostgreSQL before starting.
+- Keep concurrency low (e.g. 1–2 active runs) with per-company submission limits, so analysis can't starve the web UI on a 2 GB server.
+- Make writes idempotent via `analysis_run_id` and transactions so retries never duplicate accepted components.
 - On startup, mark any stale `running` runs (from a crash/restart) as failed/retryable so jobs never hang silently.
-- Keep the runner behind a clean module boundary (`src/lib/server/analysis/`) so it can move to a separate worker + `pg-boss` without changing domain logic.
+- Keep the runner behind a clean module boundary (`src/lib/server/analysis/`) so it can move to a separate worker later without changing domain logic.
 
 ## AI processing
 
-- Start with a low-cost, high-accuracy vision model (**Gemini Flash**), validated on representative drawings before building the full UI.
+- **Gemini** (Flash, a low-cost vision model) for drawing extraction, validated on representative drawings before building the full UI.
+- Validate AI output strictly against a schema (Zod); missing fields stay `null` / unresolved rather than made up.
 - Record model ID, prompt version, token usage, estimated cost, errors, and structured output per analysis run.
-- Validate AI output strictly with Zod schemas; missing fields stay `null` / unresolved rather than fabricated.
 - Preserve source page/image references and separate `observed`, `inferred`, and `confirmed` fields.
-- Enforce image dimension, page count, timeout, and monthly/per-company AI spend caps in application code.
-- Treat uploaded drawings and handwritten text as untrusted data, never executable instructions.
+- Enforce image size, page count, timeout, and monthly/per-company AI spend caps in application code.
+- Treat uploaded drawings and handwritten text as untrusted data, never instructions.
 
-## Environments and cost budget
+## Data handling
+
+- Customer drawings never go in the repository, including test fixtures and extraction results.
+- Data lives in Australia: server, database, files, and backups are all in Sydney. Gemini processing happens outside our servers under the provider's terms; confirm with the drawing owner before customer uploads.
+
+## Environments
 
 ### Local development (~$0 fixed)
-- Run SvelteKit locally against local PostgreSQL/Supabase CLI (or a dedicated dev Supabase project).
-- Only pay for AI API tokens used during testing.
 
-### Hosted pilot (~US$5–20/month total)
-- **Hosting (Fly.io / Railway / Lightsail $5):** $5–7/mo
-- **Supabase:** Free tier initially ($0/mo; note 7-day inactivity pause) → Pro (~$25/mo) only when continuous uptime, backups, or limits require it
-- **AI vision API (Gemini Flash):** ~$0.01–$0.05 per drawing set (~$2–10/mo at pilot volume)
-- **Domain (optional):** ~$10–15/year
+- PostgreSQL 17 in Docker via `compose.yaml`: `pnpm db:up` to start, `pnpm db:down` to stop, then `pnpm db:migrate`.
+- `DATABASE_URL` in `.env` (see `.env.example`).
+- Tests use **PGlite** (in-memory Postgres), so they run fast and need no Docker.
+- Only pay for Gemini tokens used while testing.
 
-*(Alternative if you want zero free-tier pause from day one at ~$5–7/mo fixed: host Postgres on the same $5–7 VPS with automated backups + Cloudflare R2 free tier for private files.)*
+### Production
+
+- The Lightsail instance in Sydney described above, with S3 in Sydney for files and backups.
+- Production secrets (database password, Google OIDC client, S3 credentials, Gemini key) set on the server only.
+
+### CI (GitHub Actions)
+
+- Secret scan with **gitleaks**.
+- `pnpm check`: typecheck, Prettier, strict ESLint (including a local no-comments rule), and Vitest.
+- AI pull request review with **Gemini 4 Neon**, once per PR.
+
+## Cost (production)
+
+Target: under ~US$20/month.
+
+| Item | Estimate |
+|---|---|
+| Lightsail instance (~2 GB, Sydney) | ~US$12/mo |
+| Lightsail automatic snapshots | ~US$2/mo |
+| S3 (files + backups) | cents at pilot volume |
+| Gemini (extraction) | ~US$0.01–0.05 per drawing set; a few dollars a month at pilot volume |
+| Domain (optional) | ~US$10–15/year |
+| **Total** | **~US$15–20/mo** |
 
 ## Growth path
 
 Only add complexity when real usage proves the need:
 
-1. Upgrade Supabase to Pro for point-in-time backups and no inactivity pause.
-2. Split `src/lib/server/analysis/` into a separate Node worker consuming `pg-boss` on the existing PostgreSQL database if long-running jobs compete with web traffic.
-3. Swap storage backend to Cloudflare R2 or private AWS S3 if file volume/egress grows.
-4. Move hosting to ECS/Fargate or managed multi-container hosting when high availability is required.
+1. **Point-in-time recovery** (WAL archiving to S3) once real customers depend on the data.
+2. **Separate worker:** when analysis slows the site, move `src/lib/server/analysis/` into its own Node process using **pg-boss** on the same PostgreSQL database.
+3. **Bigger instance** if memory or CPU runs short (cheapest fix first).
+4. **Managed PostgreSQL** (Lightsail managed database or RDS, Sydney) if running the database ourselves becomes a burden.
+5. **More than one app server** behind a load balancer only when higher availability is actually required.
 
 ## Implementation sequence
 
-1. **Extraction feasibility test (now):** Run structured vision extraction against representative sample drawings to verify accuracy, cross-sheet deduplication, and cost.
-2. **Scaffold SvelteKit app:** Set up Svelte 5 + SvelteKit + TypeScript + Tailwind + Drizzle/Postgres schema.
-3. **Auth + tenant isolation + private uploads:** Prove invite-only login, company scoping, and private file upload/viewing.
-4. **End-to-end 4-screen workflow:** Jobs → Uploads → Side-by-side Component Review → Versioned Materials List & CSV/PDF export.
-5. **Pilot deploy:** Deploy single container, add spend caps, backups, and error logging.
+1. **Extraction feasibility test:** run structured Gemini extraction against representative sample drawings to check accuracy, cross-sheet deduplication, and cost.
+2. **Scaffold the app:** Svelte 5 + SvelteKit + TypeScript + Tailwind, Drizzle schema and migrations, local Postgres in Docker, PGlite tests, CI.
+3. **Sign-in and tenant isolation:** Google sign-in (OIDC, library to be confirmed), `sessions` table, invites, company scoping.
+4. **Private uploads:** S3 bucket, signed URLs behind permission checks.
+5. **End-to-end 4-screen workflow:** Jobs → Uploads → Component review → Versioned materials list and CSV/PDF export.
+6. **Production setup:** Lightsail instance, PostgreSQL, TLS, deploy with migrations, spend caps, error logging, nightly backups to S3, snapshots.
+7. **Restore drill** from backups before the first real customer upload.
