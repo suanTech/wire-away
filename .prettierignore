@@ -1,0 +1,16 @@
+# Package Managers
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+bun.lock
+bun.lockb
+
+# Miscellaneous
+/static/
+
+# Not app code: plans, one-off scripts, local design reference
+/docs/
+/scripts/
+/prototype/
+/tmp/
+/drizzle/
