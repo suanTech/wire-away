@@ -139,7 +139,7 @@ jobs:
           fi
 
           {
-            echo "You are reviewing pull request #${PR_NUMBER} in ${GITHUB_REPOSITORY} (owner: ${GITHUB_REPOSITORY_OWNER}, repo: ${GITHUB_REPOSITORY#*/}) at commit ${HEAD_SHA}."
+            echo "You are reviewing pull request #${PR_NUMBER} in ${GITHUB_REPOSITORY} at commit ${HEAD_SHA}."
             echo
             echo "The repository is checked out at that commit. The diff against the base branch is in .review/pr.diff; read it with read_file (in chunks with start_line/end_line if it is long). You may read other files for context, but only comment on lines that are in the diff."
             echo
@@ -150,12 +150,14 @@ jobs:
               echo "Also changed but left out on purpose (do not review): $(echo "$skipped" | tr '\n' ' ')"
             fi
             echo
-            echo "Post the review with the GitHub tools, in this order:"
-            echo "1. pull_request_review_write with method \"create\" and commitID \"${HEAD_SHA}\". If a pending review already exists, continue."
-            echo "2. For each finding, add_comment_to_pending_review with subjectType \"LINE\", side \"RIGHT\", the file path, and line set to the line number in the new version of the file. The line must be an added or context line in the diff. Start the body with **Must fix** or **Nice to have**. Use a \`\`\`suggestion block only when it is an exact replacement for the commented line; otherwise describe the fix in words."
-            echo "3. pull_request_review_write with method \"submit_pending\" and event \"COMMENT\". Never use APPROVE or REQUEST_CHANGES. The body lists the findings as two short sections, **Must fix** and **Nice to have**, one line each with file:line. Findings that cannot be attached to a diff line go only in this body. If there are no findings, skip step 2 and make the body one line saying no important issues were found."
+            echo "Reply with ONLY one JSON object, with no text before or after it and no code fence, in exactly this shape:"
+            echo '{"summary": string, "findings": [{"path": string, "line": number, "severity": "must-fix" | "nice-to-have", "body": string}]}'
+            echo "- path is the file path as it appears in the diff (the new path)."
+            echo "- line is the line number in the new version of the file. It must be an added or context line shown in the diff, otherwise the finding cannot be attached."
+            echo "- body is the comment text. Use a \`\`\`suggestion block only when it is an exact replacement for that one line; otherwise describe the fix in words."
+            echo "- summary is a short plain-text overview of the findings. If there are no findings, use an empty findings list and a one-line summary saying no important issues were found."
             echo
-            echo "Do not edit files and do not post anything else."
+            echo "Do not edit files and do not call any tool other than reading files."
             echo
             echo "---"
             echo
@@ -170,15 +172,16 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Run Gemini review
+        id: gemini
         if: steps.prep.outputs.skip != 'true'
         uses: google-github-actions/run-gemini-cli@v0
         env:
           GEMINI_CLI_TRUST_WORKSPACE: 'true'
-          GITHUB_TOKEN: ${{ github.token }}
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           gemini_model: ${{ env.REVIEW_MODEL }}
-          github_pr_number: ${{ env.PR_NUMBER }}
+          gemini_cli_version: 0.74.0
+          upload_artifacts: true
           workflow_name: ai-review
           prompt: ${{ steps.prep.outputs.prompt }}
           settings: |-
@@ -193,25 +196,31 @@ jobs:
               },
               "tools": {
                 "core": ["read_file", "list_directory", "glob", "grep_search"]
-              },
-              "mcpServers": {
-                "github": {
-                  "command": "docker",
-                  "args": [
-                    "run",
-                    "-i",
-                    "--rm",
-                    "-e",
-                    "GITHUB_PERSONAL_ACCESS_TOKEN",
-                    "ghcr.io/github/github-mcp-server:v0.27.0"
-                  ],
-                  "includeTools": [
-                    "pull_request_review_write",
-                    "add_comment_to_pending_review"
-                  ],
-                  "env": {
-                    "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
-                  }
-                }
               }
             }
+
+      - name: Save review output
+        if: steps.prep.outputs.skip != 'true'
+        env:
+          GEMINI_RESPONSE: ${{ steps.gemini.outputs.summary }}
+        run: printf '%s' "$GEMINI_RESPONSE" > .review/review.json
+
+      - uses: pnpm/action-setup@v4
+        if: steps.prep.outputs.skip != 'true'
+      - uses: actions/setup-node@v4
+        if: steps.prep.outputs.skip != 'true'
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install dependencies
+        if: steps.prep.outputs.skip != 'true'
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Post review
+        if: steps.prep.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_FILE: .review/review.json
+          DIFF_FILE: .review/pr.diff
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+        run: node scripts/ci/post-review.ts

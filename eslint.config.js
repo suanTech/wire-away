@@ -13,7 +13,7 @@ const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
-	{ ignores: ['scripts/**', 'docs/**', 'prototype/**', 'tmp/**', 'drizzle/**'] },
+	{ ignores: ['scripts/*', '!scripts/ci/', 'docs/**', 'prototype/**', 'tmp/**', 'drizzle/**'] },
 	js.configs.recommended,
 	ts.configs.strictTypeChecked,
 	svelte.configs.recommended,

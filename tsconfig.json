@@ -10,6 +10,7 @@
 		"prettier.config.js",
 		"eslint.config.js",
 		"drizzle.config.ts",
-		"eslint"
+		"eslint",
+		"scripts/ci"
 	]
 }

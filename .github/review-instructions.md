@@ -21,6 +21,6 @@ CI already runs Prettier, strict typescript-eslint, a no-comments rule and svelt
 
 - Short, specific, plain language.
 - Each comment gives the file and line, the concrete failure (what goes wrong, and when), and a suggested fix.
-- Mark each one **Must fix** or **Nice to have**. Must fix means a bug, a data leak, lost human decisions or a missing test for risky logic.
+- Give each one a severity: `must-fix` or `nice-to-have`. `must-fix` means a bug, a data leak, lost human decisions or a missing test for risky logic.
 - No praise. No summary of what the PR does. No speculative "consider..." comments. If you are not sure something is a real problem, leave it out.
-- If nothing important is found, say so in one line.
+- The summary is short and lists no PR description. If nothing important is found, use an empty findings list and a one-line summary saying so.
