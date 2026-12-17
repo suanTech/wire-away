@@ -15,7 +15,7 @@
 	"incrementalFile": ".stryker-cache/incremental.json",
 	"reporters": ["clear-text", "progress"],
 	"coverageAnalysis": "perTest",
-	"thresholds": { "high": 90, "low": 75, "break": 0 },
+	"thresholds": { "high": 90, "low": 75, "break": 63 },
 	"tempDirName": ".stryker-cache/tmp",
 	"cleanTempDir": true
 }
