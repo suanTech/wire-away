@@ -43,7 +43,7 @@ pnpm dev
 
 ## CI
 
-Open pull requests as drafts while working; the secret scan and `pnpm check` run on every push. Mark the PR "Ready for review" to run the AI review once both pass (the shared [suanTech/ai-review](https://github.com/suanTech/ai-review) action, with repo context from `.github/review-context.md`); comment `/review` (owner only) to re-run it, which also re-runs the checks first.
+Open pull requests as drafts while working; the secret scan and `pnpm check` run on every push. Mark the PR "Ready for review" to run the AI review once both pass (the shared [suanTech/ai-review](https://github.com/suanTech/ai-review) action, with repo context from `.github/review-context.md`); comment `/review` (owner only) to re-run it, which only runs if both checks already passed on the PR head.
 
 ## Plans
 

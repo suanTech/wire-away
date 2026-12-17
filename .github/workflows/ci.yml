@@ -11,9 +11,11 @@ on:
 concurrency:
   group: >-
     ${{
-      (github.event_name == 'pull_request'
-        || (startsWith(github.event.comment.body, '/review') && github.event.comment.author_association == 'OWNER'))
-      && format('ci-pr-{0}', github.event.pull_request.number || github.event.issue.number)
+      github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number)
+      || (github.event_name == 'issue_comment'
+        && startsWith(github.event.comment.body, '/review')
+        && github.event.comment.author_association == 'OWNER'
+        && format('ci-review-{0}', github.event.issue.number))
       || (github.event_name == 'push' && format('ci-{0}', github.ref))
       || format('ci-run-{0}', github.run_id)
     }}
@@ -32,34 +34,51 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
+      checks: read
     outputs:
-      fork: ${{ steps.fork.outputs.fork }}
+      fork: ${{ steps.pr.outputs.fork }}
+      checks: ${{ steps.pr.outputs.checks }}
     steps:
-      - name: Detect fork pull requests on the review comment path
-        id: fork
+      - name: Detect forks and require passing checks on the review comment path
+        id: pr
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.issue.number }}
         run: |
+          set -euo pipefail
           fork=false
+          checks=true
           if [ "$EVENT_NAME" = issue_comment ]; then
-            fork=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json isCrossRepository --jq .isCrossRepository)
+            checks=false
+            read -r fork sha < <(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json isCrossRepository,headRefOid \
+              --jq '"\(.isCrossRepository) \(.headRefOid)"')
+            if [ "$fork" = true ]; then
+              echo "::notice title=Run skipped::This pull request comes from a fork, so /review does not run on it."
+            else
+              passed=0
+              for name in secrets check; do
+                conclusion=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${sha}/check-runs?filter=all&per_page=100" \
+                  --jq ".check_runs[] | select(.name == \"$name\") | [.started_at, (.conclusion // \"pending\")] | @tsv" |
+                  sort | tail -n 1 | cut -f2)
+                if [ "$conclusion" = success ]; then
+                  passed=$((passed + 1))
+                fi
+              done
+              if [ "$passed" -eq 2 ]; then
+                checks=true
+              else
+                echo "::notice title=Review skipped::Checks haven't passed on ${sha:0:7}, so the AI review didn't run."
+              fi
+            fi
           fi
           echo "fork=$fork" >> "$GITHUB_OUTPUT"
-          if [ "$fork" = true ]; then
-            echo "::notice title=Run skipped::This pull request comes from a fork, so /review does not run on it."
-          fi
+          echo "checks=$checks" >> "$GITHUB_OUTPUT"
 
   secrets:
     name: secrets
     needs: [gate]
-    if: >-
-      needs.gate.outputs.fork != 'true'
-      && (github.event_name != 'issue_comment'
-        || (github.event.issue.pull_request
-          && github.event.comment.author_association == 'OWNER'
-          && startsWith(github.event.comment.body, '/review')))
+    if: github.event_name != 'issue_comment' && needs.gate.outputs.fork != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -68,7 +87,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'issue_comment' && format('refs/pull/{0}/head', github.event.issue.number) || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Install gitleaks
@@ -81,19 +100,14 @@ jobs:
   check:
     name: check
     needs: [gate]
-    if: >-
-      needs.gate.outputs.fork != 'true'
-      && (github.event_name != 'issue_comment'
-        || (github.event.issue.pull_request
-          && github.event.comment.author_association == 'OWNER'
-          && startsWith(github.event.comment.body, '/review')))
+    if: github.event_name != 'issue_comment' && needs.gate.outputs.fork != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'issue_comment' && format('refs/pull/{0}/head', github.event.issue.number) || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -107,14 +121,10 @@ jobs:
     name: mutation
     needs: [check]
     if: >-
-      (github.event_name == 'pull_request'
-        && github.event.pull_request.draft == false
-        && contains(fromJSON('["opened", "reopened", "ready_for_review"]'), github.event.action)
-        && github.event.pull_request.head.repo.full_name == github.repository)
-      || (github.event_name == 'issue_comment'
-        && github.event.issue.pull_request
-        && github.event.comment.author_association == 'OWNER'
-        && startsWith(github.event.comment.body, '/review'))
+      github.event_name == 'pull_request'
+      && github.event.pull_request.draft == false
+      && contains(fromJSON('["opened", "reopened", "ready_for_review"]'), github.event.action)
+      && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -124,7 +134,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || format('refs/pull/{0}/head', github.event.issue.number) }}
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Find changed source files
@@ -156,16 +166,22 @@ jobs:
 
   review:
     name: review
-    needs: [secrets, check]
+    needs: [gate, secrets, check]
     if: >-
-      (github.event_name == 'pull_request'
-        && github.event.pull_request.draft == false
-        && contains(fromJSON('["opened", "reopened", "ready_for_review"]'), github.event.action)
-        && github.event.pull_request.head.repo.full_name == github.repository)
-      || (github.event_name == 'issue_comment'
-        && github.event.issue.pull_request
-        && github.event.comment.author_association == 'OWNER'
-        && startsWith(github.event.comment.body, '/review'))
+      always()
+      && needs.gate.result == 'success'
+      && ((github.event_name == 'pull_request'
+          && github.event.pull_request.draft == false
+          && contains(fromJSON('["opened", "reopened", "ready_for_review"]'), github.event.action)
+          && github.event.pull_request.head.repo.full_name == github.repository
+          && needs.secrets.result == 'success'
+          && needs.check.result == 'success')
+        || (github.event_name == 'issue_comment'
+          && github.event.issue.pull_request
+          && github.event.comment.author_association == 'OWNER'
+          && startsWith(github.event.comment.body, '/review')
+          && needs.gate.outputs.fork != 'true'
+          && needs.gate.outputs.checks == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
