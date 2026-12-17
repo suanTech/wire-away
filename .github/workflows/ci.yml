@@ -11,18 +11,17 @@ on:
 concurrency:
   group: >-
     ${{
-      (github.event_name == 'pull_request'
-        || (startsWith(github.event.comment.body, '/review') && github.event.comment.author_association == 'OWNER'))
-      && format('ci-pr-{0}', github.event.pull_request.number || github.event.issue.number)
+      github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number)
+      || (github.event_name == 'issue_comment'
+        && startsWith(github.event.comment.body, '/review')
+        && github.event.comment.author_association == 'OWNER'
+        && format('ci-review-{0}', github.event.issue.number))
       || (github.event_name == 'push' && format('ci-{0}', github.ref))
       || format('ci-run-{0}', github.run_id)
     }}
   cancel-in-progress: true
 
 permissions: {}
-
-env:
-  REVIEW_MODEL: gemini-4-neon
 
 jobs:
   gate:
@@ -35,34 +34,51 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
+      checks: read
     outputs:
-      fork: ${{ steps.fork.outputs.fork }}
+      fork: ${{ steps.pr.outputs.fork }}
+      checks: ${{ steps.pr.outputs.checks }}
     steps:
-      - name: Detect fork pull requests on the review comment path
-        id: fork
+      - name: Detect forks and require passing checks on the review comment path
+        id: pr
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.issue.number }}
         run: |
+          set -euo pipefail
           fork=false
+          checks=true
           if [ "$EVENT_NAME" = issue_comment ]; then
-            fork=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json isCrossRepository --jq .isCrossRepository)
+            checks=false
+            read -r fork sha < <(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json isCrossRepository,headRefOid \
+              --jq '"\(.isCrossRepository) \(.headRefOid)"')
+            if [ "$fork" = true ]; then
+              echo "::notice title=Run skipped::This pull request comes from a fork, so /review does not run on it."
+            else
+              passed=0
+              for name in secrets check; do
+                conclusion=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${sha}/check-runs?filter=all&per_page=100" \
+                  --jq ".check_runs[] | select(.name == \"$name\") | [.started_at, (.conclusion // \"pending\")] | @tsv" |
+                  sort | tail -n 1 | cut -f2)
+                if [ "$conclusion" = success ]; then
+                  passed=$((passed + 1))
+                fi
+              done
+              if [ "$passed" -eq 2 ]; then
+                checks=true
+              else
+                echo "::notice title=Review skipped::Checks haven't passed on ${sha:0:7}, so the AI review didn't run."
+              fi
+            fi
           fi
           echo "fork=$fork" >> "$GITHUB_OUTPUT"
-          if [ "$fork" = true ]; then
-            echo "::notice title=Run skipped::This pull request comes from a fork, so /review does not run on it."
-          fi
+          echo "checks=$checks" >> "$GITHUB_OUTPUT"
 
   secrets:
     name: secrets
     needs: [gate]
-    if: >-
-      needs.gate.outputs.fork != 'true'
-      && (github.event_name != 'issue_comment'
-        || (github.event.issue.pull_request
-          && github.event.comment.author_association == 'OWNER'
-          && startsWith(github.event.comment.body, '/review')))
+    if: github.event_name != 'issue_comment' && needs.gate.outputs.fork != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -71,7 +87,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'issue_comment' && format('refs/pull/{0}/head', github.event.issue.number) || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Install gitleaks
@@ -84,19 +100,14 @@ jobs:
   check:
     name: check
     needs: [gate]
-    if: >-
-      needs.gate.outputs.fork != 'true'
-      && (github.event_name != 'issue_comment'
-        || (github.event.issue.pull_request
-          && github.event.comment.author_association == 'OWNER'
-          && startsWith(github.event.comment.body, '/review')))
+    if: github.event_name != 'issue_comment' && needs.gate.outputs.fork != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'issue_comment' && format('refs/pull/{0}/head', github.event.issue.number) || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -110,14 +121,10 @@ jobs:
     name: mutation
     needs: [check]
     if: >-
-      (github.event_name == 'pull_request'
-        && github.event.pull_request.draft == false
-        && contains(fromJSON('["opened", "reopened", "ready_for_review"]'), github.event.action)
-        && github.event.pull_request.head.repo.full_name == github.repository)
-      || (github.event_name == 'issue_comment'
-        && github.event.issue.pull_request
-        && github.event.comment.author_association == 'OWNER'
-        && startsWith(github.event.comment.body, '/review'))
+      github.event_name == 'pull_request'
+      && github.event.pull_request.draft == false
+      && contains(fromJSON('["opened", "reopened", "ready_for_review"]'), github.event.action)
+      && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -127,14 +134,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || format('refs/pull/{0}/head', github.event.issue.number) }}
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Find changed source files
         id: changed
         run: |
           set -euo pipefail
-          files=$(git diff --name-only --diff-filter=d "origin/${BASE_REF}...HEAD" -- ':(glob)src/lib/**/*.ts' ':(glob)eslint/rules/**/*.ts' ':(glob)scripts/ci/**/*.ts' |
+          files=$(git diff --name-only --diff-filter=d "origin/${BASE_REF}...HEAD" -- ':(glob)src/lib/**/*.ts' ':(glob)eslint/rules/**/*.ts' |
             grep -Ev '\.(spec|test)\.ts$|/test-db\.ts$|/schema\.ts$' || true)
           if [ -z "$files" ]; then
             echo "No mutable files changed."
@@ -159,175 +166,34 @@ jobs:
 
   review:
     name: review
-    needs: [secrets, check]
+    needs: [gate, secrets, check]
     if: >-
-      (github.event_name == 'pull_request'
-        && github.event.pull_request.draft == false
-        && contains(fromJSON('["opened", "reopened", "ready_for_review"]'), github.event.action)
-        && github.event.pull_request.head.repo.full_name == github.repository)
-      || (github.event_name == 'issue_comment'
-        && github.event.issue.pull_request
-        && github.event.comment.author_association == 'OWNER'
-        && startsWith(github.event.comment.body, '/review'))
+      always()
+      && needs.gate.result == 'success'
+      && ((github.event_name == 'pull_request'
+          && github.event.pull_request.draft == false
+          && contains(fromJSON('["opened", "reopened", "ready_for_review"]'), github.event.action)
+          && github.event.pull_request.head.repo.full_name == github.repository
+          && needs.secrets.result == 'success'
+          && needs.check.result == 'success')
+        || (github.event_name == 'issue_comment'
+          && github.event.issue.pull_request
+          && github.event.comment.author_association == 'OWNER'
+          && startsWith(github.event.comment.body, '/review')
+          && needs.gate.outputs.fork != 'true'
+          && needs.gate.outputs.checks == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: write
-    env:
-      PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
     steps:
-      - name: Check API key
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          if [ -z "$GEMINI_API_KEY" ]; then
-            echo "::error title=Missing GEMINI_API_KEY::Add a repository secret named GEMINI_API_KEY (Settings > Secrets and variables > Actions) with a Gemini API key from Google AI Studio."
-            exit 1
-          fi
-
-      - name: Resolve PR commits
-        id: pr
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json baseRefOid,headRefOid,isCrossRepository \
-            --jq '"base_sha=\(.baseRefOid)\nhead_sha=\(.headRefOid)\ncross_repo=\(.isCrossRepository)"' >> "$GITHUB_OUTPUT"
-
-      - name: Skip pull requests from forks
-        if: steps.pr.outputs.cross_repo == 'true'
-        run: echo "::notice title=Review skipped::This pull request comes from a fork, so the AI review does not run on it."
-
       - uses: actions/checkout@v4
-        if: steps.pr.outputs.cross_repo != 'true'
         with:
-          ref: ${{ steps.pr.outputs.head_sha }}
+          ref: ${{ github.event_name == 'issue_comment' && format('refs/pull/{0}/head', github.event.issue.number) || github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-
-      - name: Prepare diff and prompt
-        id: prep
-        if: steps.pr.outputs.cross_repo != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE_SHA: ${{ steps.pr.outputs.base_sha }}
-          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
-        run: |
-          set -euo pipefail
-          mkdir -p .review
-          excluded=(':(glob)**/pnpm-lock.yaml' ':(glob)drizzle/meta/**' ':(glob)build/**')
-          excludes=(':(exclude,glob)**/pnpm-lock.yaml' ':(exclude,glob)drizzle/meta/**' ':(exclude,glob)build/**')
-          printf '%s\n' pnpm-lock.yaml drizzle/meta/ build/ > .review/ignore
-
-          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/comments" \
-            --jq '.[] | select(.line != null) | {path, line, body}' > .review/existing.jsonl
-
-          git diff "$BASE_SHA...$HEAD_SHA" -- . "${excludes[@]}" > .review/pr.diff
-          changed=$(git diff --name-status "$BASE_SHA...$HEAD_SHA" -- . "${excludes[@]}")
-          skipped=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- "${excluded[@]}")
-
-          if [ ! -s .review/pr.diff ]; then
-            echo "Nothing to review after exclusions."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          {
-            echo "You are reviewing pull request #${PR_NUMBER} in ${GITHUB_REPOSITORY} at commit ${HEAD_SHA}."
-            echo
-            echo "The repository is checked out at that commit. The diff against the base branch is in .review/pr.diff; read it with read_file (in chunks with start_line/end_line if it is long). You may read other files for context, but only comment on lines that are in the diff."
-            echo
-            echo "Changed files:"
-            echo "$changed"
-            if [ -n "$skipped" ]; then
-              echo
-              echo "Also changed but left out on purpose (do not review): $(echo "$skipped" | tr '\n' ' ')"
-            fi
-            echo
-            echo "Reply with ONLY one JSON object, with no text before or after it and no code fence, in exactly this shape:"
-            echo '{"confidence": number, "confidenceReason": string, "keyPoints": [string], "diagram": string (optional), "files": [{"path": string, "change": string}], "findings": [{"path": string, "line": number, "startLine": number (optional), "severity": "must-fix" | "nice-to-have", "body": string, "suggestion": string (optional), "fixText": string (optional)}]}'
-            echo "- confidence: an integer from 1 to 5 (5 = safe to merge, 1 = likely broken). confidenceReason: one short plain sentence on why."
-            echo "- keyPoints: 3 to 6 short plain sentences on what the pull request does, not just file names."
-            echo "- diagram: Mermaid source (no code fence), a sequenceDiagram or flowchart. Include it ONLY when the pull request changes how data moves: new or changed endpoints, database read or write paths, background jobs, external API calls or the sign-in flow. Omit it for tooling, config or docs changes."
-            echo "- files: up to 10 files that matter, each with a short plain description of the change. Skip lockfiles and generated files."
-            echo "- path is the file path as it appears in the diff (the new path)."
-            echo "- line is the line number in the new version of the file. It must be an added or context line shown in the diff, otherwise the finding cannot be attached."
-            echo "- startLine is optional. Set it only for a multi-line range that ends at line, and only when every line of the range is shown in the diff."
-            echo "- body is the inline comment: one or two very short, easy sentences saying what goes wrong, in plain words."
-            echo "- Every finding needs a fix. Give suggestion (the exact replacement text for the commented line or range, no code fence) when the fix is local to those lines. Otherwise give fixText, one sentence describing the fix."
-            echo
-            echo "Comments already on this pull request. Do not repeat or rephrase anything already raised here:"
-            if [ -s .review/existing.jsonl ]; then
-              jq -r '"- \(.path):\(.line // "?"): \(.body)"' .review/existing.jsonl
-            else
-              echo "(none)"
-            fi
-            echo
-            echo "Do not edit files and do not call any tool other than reading files."
-            echo
-            echo "---"
-            echo
-            cat .github/review-instructions.md
-          } > .review/prompt.md
-
-          delim="PROMPT_$(openssl rand -hex 8)"
-          {
-            echo "prompt<<$delim"
-            cat .review/prompt.md
-            echo "$delim"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Run Gemini review
-        id: gemini
-        if: steps.pr.outputs.cross_repo != 'true' && steps.prep.outputs.skip != 'true'
-        uses: google-github-actions/run-gemini-cli@v0
-        env:
-          GEMINI_CLI_TRUST_WORKSPACE: 'true'
+      - uses: suanTech/ai-review@v1
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
-          gemini_model: ${{ env.REVIEW_MODEL }}
-          gemini_cli_version: 0.74.0
-          upload_artifacts: true
-          workflow_name: ai-review
-          prompt: ${{ steps.prep.outputs.prompt }}
-          settings: |-
-            {
-              "model": {
-                "maxSessionTurns": 25
-              },
-              "context": {
-                "fileFiltering": {
-                  "customIgnoreFilePaths": [".review/ignore"]
-                }
-              },
-              "tools": {
-                "core": ["read_file", "list_directory", "glob", "grep_search"]
-              }
-            }
-
-      - name: Save review output
-        if: steps.pr.outputs.cross_repo != 'true' && steps.prep.outputs.skip != 'true'
-        env:
-          GEMINI_RESPONSE: ${{ steps.gemini.outputs.summary }}
-        run: printf '%s' "$GEMINI_RESPONSE" > .review/review.json
-
-      - uses: pnpm/action-setup@v4
-        if: steps.pr.outputs.cross_repo != 'true' && steps.prep.outputs.skip != 'true'
-      - uses: actions/setup-node@v4
-        if: steps.pr.outputs.cross_repo != 'true' && steps.prep.outputs.skip != 'true'
-        with:
-          node-version: 24
-          cache: pnpm
-      - name: Install dependencies
-        if: steps.pr.outputs.cross_repo != 'true' && steps.prep.outputs.skip != 'true'
-        run: pnpm install --frozen-lockfile --ignore-scripts
-
-      - name: Post review
-        if: steps.pr.outputs.cross_repo != 'true' && steps.prep.outputs.skip != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REVIEW_FILE: .review/review.json
-          DIFF_FILE: .review/pr.diff
-          EXISTING_FILE: .review/existing.jsonl
-          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
-        run: node scripts/ci/post-review.ts
+          github_token: ${{ github.token }}

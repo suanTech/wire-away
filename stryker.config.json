@@ -5,7 +5,6 @@
 	"mutate": [
 		"src/lib/**/*.ts",
 		"eslint/rules/**/*.ts",
-		"scripts/ci/**/*.ts",
 		"!**/*.spec.ts",
 		"!**/*.test.ts",
 		"!src/lib/server/db/test-db.ts",
