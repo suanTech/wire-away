@@ -25,13 +25,44 @@ env:
   REVIEW_MODEL: gemini-4-neon
 
 jobs:
-  secrets:
-    name: secrets
+  gate:
+    name: gate
     if: >-
       github.event_name != 'issue_comment'
       || (github.event.issue.pull_request
         && github.event.comment.author_association == 'OWNER'
         && startsWith(github.event.comment.body, '/review'))
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      fork: ${{ steps.fork.outputs.fork }}
+    steps:
+      - name: Detect fork pull requests on the review comment path
+        id: fork
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          fork=false
+          if [ "$EVENT_NAME" = issue_comment ]; then
+            fork=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json isCrossRepository --jq .isCrossRepository)
+          fi
+          echo "fork=$fork" >> "$GITHUB_OUTPUT"
+          if [ "$fork" = true ]; then
+            echo "::notice title=Run skipped::This pull request comes from a fork, so /review does not run on it."
+          fi
+
+  secrets:
+    name: secrets
+    needs: [gate]
+    if: >-
+      needs.gate.outputs.fork != 'true'
+      && (github.event_name != 'issue_comment'
+        || (github.event.issue.pull_request
+          && github.event.comment.author_association == 'OWNER'
+          && startsWith(github.event.comment.body, '/review')))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -52,11 +83,13 @@ jobs:
 
   check:
     name: check
+    needs: [gate]
     if: >-
-      github.event_name != 'issue_comment'
-      || (github.event.issue.pull_request
-        && github.event.comment.author_association == 'OWNER'
-        && startsWith(github.event.comment.body, '/review'))
+      needs.gate.outputs.fork != 'true'
+      && (github.event_name != 'issue_comment'
+        || (github.event.issue.pull_request
+          && github.event.comment.author_association == 'OWNER'
+          && startsWith(github.event.comment.body, '/review')))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -72,7 +105,57 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
-      - run: pnpm db:drift
+
+  mutation:
+    name: mutation
+    needs: [check]
+    if: >-
+      (github.event_name == 'pull_request'
+        && github.event.pull_request.draft == false
+        && contains(fromJSON('["opened", "reopened", "ready_for_review"]'), github.event.action)
+        && github.event.pull_request.head.repo.full_name == github.repository)
+      || (github.event_name == 'issue_comment'
+        && github.event.issue.pull_request
+        && github.event.comment.author_association == 'OWNER'
+        && startsWith(github.event.comment.body, '/review'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      BASE_REF: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || format('refs/pull/{0}/head', github.event.issue.number) }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Find changed source files
+        id: changed
+        run: |
+          set -euo pipefail
+          files=$(git diff --name-only --diff-filter=d "origin/${BASE_REF}...HEAD" -- 'src/lib/**/*.ts' 'eslint/rules/**/*.ts' 'scripts/ci/**/*.ts' |
+            grep -Ev '\.(spec|test)\.ts$|/test-db\.ts$|/schema\.ts$' || true)
+          if [ -z "$files" ]; then
+            echo "No mutable files changed."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "mutate=$(echo "$files" | paste -sd, -)" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@v4
+        if: steps.changed.outputs.skip != 'true'
+      - uses: actions/setup-node@v4
+        if: steps.changed.outputs.skip != 'true'
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.changed.outputs.skip != 'true'
+      - name: Mutation testing on changed files
+        if: steps.changed.outputs.skip != 'true'
+        env:
+          MUTATE: ${{ steps.changed.outputs.mutate }}
+        run: pnpm exec stryker run --mutate "$MUTATE"
 
   review:
     name: review

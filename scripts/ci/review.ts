@@ -17,7 +17,7 @@ const findingSchema = z
 		path: ['fix']
 	});
 
-export const reviewSchema = z.object({
+const reviewSchema = z.object({
 	confidence: z.number().int().min(1).max(5),
 	confidenceReason: text,
 	keyPoints: z.array(text).min(1),
@@ -33,7 +33,7 @@ const existingSchema = z.object({
 
 export type Review = z.infer<typeof reviewSchema>;
 export type Finding = Review['findings'][number];
-export const MAX_KEY_POINTS = 6;
+const MAX_KEY_POINTS = 6;
 
 const DIAGRAM_KEYWORDS = [
 	'sequenceDiagram',
@@ -47,7 +47,7 @@ const DIAGRAM_KEYWORDS = [
 	'pie'
 ];
 
-export function cleanDiagram(source: string | undefined) {
+function cleanDiagram(source: string | undefined) {
 	if (source === undefined || source.includes('```')) {
 		return undefined;
 	}
@@ -71,8 +71,8 @@ export type InlineComment = {
 };
 export type ExistingComment = { path: string; line: number };
 
-export const MAX_COMMENTS = 8;
-export const MAX_FILES = 10;
+const MAX_COMMENTS = 8;
+const MAX_FILES = 10;
 export const BLOCK_START = '<!-- ai-review:start -->';
 export const BLOCK_END = '<!-- ai-review:end -->';
 
@@ -264,7 +264,7 @@ export function toInlineComment(finding: Finding, diffLines: DiffLines): InlineC
 	return comment;
 }
 
-export function plainText(text: string) {
+function plainText(text: string) {
 	return text
 		.split(/(`[^`]*`)/)
 		.map((part, index) =>

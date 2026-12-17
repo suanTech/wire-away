@@ -5,7 +5,6 @@
 	"packageManager": "pnpm@11.1.3",
 	"type": "module",
 	"imports": {
-		"#lib": "./src/lib/index.js",
 		"#lib/*": "./src/lib/*"
 	},
 	"scripts": {
@@ -13,12 +12,14 @@
 		"build": "vite build",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
-		"check": "pnpm run typecheck && pnpm run lint && pnpm run test",
+		"check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run knip && pnpm run db:drift",
 		"typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
 		"typecheck:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"lint": "prettier --check . && eslint . --max-warnings 0",
 		"format": "prettier --write .",
 		"test": "vitest --run",
+		"knip": "knip --no-progress",
+		"mutation": "stryker run",
 		"test:unit": "vitest",
 		"db:drift": "node scripts/ci/db-drift.ts",
 		"db:generate": "drizzle-kit generate",

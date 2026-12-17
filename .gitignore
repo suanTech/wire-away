@@ -27,3 +27,7 @@ vite.config.ts.timestamp-*
 
 # Local data backstop
 /data/
+
+# Stryker
+/.stryker-cache/
+/reports/

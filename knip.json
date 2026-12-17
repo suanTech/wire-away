@@ -1,0 +1,10 @@
+{
+	"$schema": "https://unpkg.com/knip@6/schema.json",
+	"entry": [
+		"src/env.ts",
+		"src/lib/server/db/index.ts",
+		"scripts/ci/*.ts",
+		"scripts/test-extraction.mjs",
+		"eslint/rules/*.ts"
+	]
+}
