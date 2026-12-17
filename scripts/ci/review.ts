@@ -181,8 +181,15 @@ const HEADING = /^ {0,3}#{1,6}\s/m;
 const SEVERITY_LABEL = /\bmust[ -]fix\b|\bnice[ -]to[ -]have\b|\bnit:/i;
 const CODE_SPAN = /`[^`]*`/g;
 
+function mapProse(value: string, transform: (prose: string) => string) {
+	return value
+		.split(/(`[^`]*`)/)
+		.map((part, index) => (index % 2 === 1 ? part : transform(part)))
+		.join('');
+}
+
 function sanitiseText(value: string) {
-	return value.replace(/\s*—\s*/g, ' - ').replace(/\s--\s/g, ' - ');
+	return mapProse(value, (prose) => prose.replace(/\s*—\s*/g, ' - ').replace(/\s--\s/g, ' - '));
 }
 
 export function sanitiseFinding(finding: Finding): Finding {
@@ -198,9 +205,9 @@ export function breaksVoice(finding: Finding) {
 	return [finding.body, finding.fixText ?? ''].some((value) => {
 		const prose = value.replace(CODE_SPAN, '');
 		return (
-			BOLD.test(value) ||
-			HEADING.test(value) ||
-			SEVERITY_LABEL.test(value) ||
+			BOLD.test(prose) ||
+			HEADING.test(prose) ||
+			SEVERITY_LABEL.test(prose) ||
 			value.includes(location) ||
 			prose.includes('--') ||
 			prose.includes('—')

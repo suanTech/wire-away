@@ -134,7 +134,7 @@ jobs:
         id: changed
         run: |
           set -euo pipefail
-          files=$(git diff --name-only --diff-filter=d "origin/${BASE_REF}...HEAD" -- 'src/lib/**/*.ts' 'eslint/rules/**/*.ts' 'scripts/ci/**/*.ts' |
+          files=$(git diff --name-only --diff-filter=d "origin/${BASE_REF}...HEAD" -- ':(glob)src/lib/**/*.ts' ':(glob)eslint/rules/**/*.ts' ':(glob)scripts/ci/**/*.ts' |
             grep -Ev '\.(spec|test)\.ts$|/test-db\.ts$|/schema\.ts$' || true)
           if [ -z "$files" ]; then
             echo "No mutable files changed."
@@ -220,7 +220,7 @@ jobs:
           printf '%s\n' pnpm-lock.yaml drizzle/meta/ build/ > .review/ignore
 
           gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/comments" \
-            --jq '.[] | {path, line: (.line // .original_line), body}' > .review/existing.jsonl
+            --jq '.[] | select(.line != null) | {path, line, body}' > .review/existing.jsonl
 
           git diff "$BASE_SHA...$HEAD_SHA" -- . "${excludes[@]}" > .review/pr.diff
           changed=$(git diff --name-status "$BASE_SHA...$HEAD_SHA" -- . "${excludes[@]}")

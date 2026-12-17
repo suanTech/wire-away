@@ -70,6 +70,9 @@ tester.run('no-comments', rule, {
 			code: '// one\n// two\nconst a = 1;',
 			errors: [...bare(1), ...bare(2)]
 		},
+		{ code: '// eslint-disable no-console\nconst a = 1;', errors: bare(1) },
+		{ code: '// eslint-enable no-console\nconst a = 1;', errors: bare(1) },
+		{ code: '// eslint-disable\nconst a = 1;', errors: bare(1) },
 		{
 			code: '// eslint-disable-next-line local/no-comments\n// hi\nconst a = 1;',
 			errors: [notFound('local/no-comments'), ...bare(1), ...bare(2)]

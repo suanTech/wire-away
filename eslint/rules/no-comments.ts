@@ -29,6 +29,10 @@ function isEslintDirective(text: string, isBlock: boolean) {
 	const head = text.split(REASON_SPLIT)[0] ?? '';
 	const match = DISABLE.exec(head);
 	if (match) {
+		const fileLevel = match[1] === 'disable' || match[1] === 'enable';
+		if (fileLevel && !isBlock) {
+			return false;
+		}
 		const rules = (match[2] ?? '').split(',').map((r) => r.trim());
 		return !rules.includes('local/no-comments');
 	}

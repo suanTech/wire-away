@@ -447,6 +447,22 @@ describe('closing line and voice guard', () => {
 		expect(breaksVoice(clean)).toBe(false);
 	});
 
+	it('leaves code spans alone when sanitising', () => {
+		const clean = sanitiseFinding(
+			finding({ body: 'Use `a -- b` \u2014 not `x\u2014y`.', fixText: 'Run `p -- q` -- now.' })
+		);
+		expect(clean.body).toBe('Use `a -- b` - not `x\u2014y`.');
+		expect(clean.fixText).toBe('Run `p -- q` - now.');
+	});
+
+	it.each([
+		['a glob', 'Match `src/**/*.ts` only.'],
+		['an enum value', 'Allow `must-fix` and `Nice to have` values.'],
+		['a heading-like span', 'Use `## x` here.']
+	])('does not demote a comment for %s inside code', (_, body) => {
+		expect(breaksVoice(finding({ body, fixText: 'Keep `**x**` as is.' }))).toBe(false);
+	});
+
 	it('posts a sanitised em dash comment inline', () => {
 		const plan = buildPlan(
 			{ ...review, findings: [finding({ line: 11, body: 'Empty list \u2014 breaks.' })] },
