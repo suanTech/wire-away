@@ -2,12 +2,16 @@ import { z } from 'zod';
 
 const text = z.string().trim().min(1);
 
+const PRIORITIES = ['P1', 'P2', 'P3'] as const;
+const CATEGORIES = ['Bug', 'Security', 'Data', 'Test', 'Performance', 'Maintainability'] as const;
+
 const findingSchema = z
 	.object({
 		path: z.string().min(1),
 		line: z.number().int().positive(),
 		startLine: z.number().int().positive().optional(),
-		severity: z.enum(['must-fix', 'nice-to-have']),
+		priority: z.enum(PRIORITIES),
+		category: z.enum(CATEGORIES),
 		body: text,
 		suggestion: z.string().optional(),
 		fixText: z.string().trim().optional()
@@ -17,14 +21,20 @@ const findingSchema = z
 		path: ['fix']
 	});
 
-const reviewSchema = z.object({
-	confidence: z.number().int().min(1).max(5),
-	confidenceReason: text,
-	keyPoints: z.array(text).min(1),
-	diagram: z.string().optional(),
-	files: z.array(z.object({ path: text, change: text })),
-	findings: z.array(findingSchema)
-});
+const reviewSchema = z
+	.object({
+		confidence: z.number().int().min(1).max(5),
+		confidenceReason: text,
+		gaps: z.array(text).optional(),
+		keyPoints: z.array(text).min(1),
+		diagram: z.string().optional(),
+		files: z.array(z.object({ path: text, change: text })),
+		findings: z.array(findingSchema)
+	})
+	.refine((r) => r.confidence === 5 || r.findings.length > 0 || (r.gaps?.length ?? 0) > 0, {
+		error: 'confidence below 5 needs at least one finding or a non-empty gaps list',
+		path: ['gaps']
+	});
 
 const existingSchema = z.object({
 	path: z.string(),
@@ -215,11 +225,19 @@ export function breaksVoice(finding: Finding) {
 	});
 }
 
+const labelOf = (finding: Finding) => `${finding.priority} · ${finding.category}`;
+
+function tallyOf(findings: Finding[]) {
+	return PRIORITIES.map((priority) => {
+		const count = findings.filter((f) => f.priority === priority).length;
+		return count > 0 ? `${String(count)} ${priority}` : '';
+	})
+		.filter(Boolean)
+		.join(', ');
+}
+
 export function capFindings(findings: Finding[]) {
-	const ranked = [
-		...findings.filter((f) => f.severity === 'must-fix'),
-		...findings.filter((f) => f.severity === 'nice-to-have')
-	];
+	const ranked = PRIORITIES.flatMap((priority) => findings.filter((f) => f.priority === priority));
 	return {
 		kept: ranked.slice(0, MAX_COMMENTS),
 		omitted: Math.max(0, ranked.length - MAX_COMMENTS)
@@ -262,7 +280,7 @@ export function toInlineComment(finding: Finding, diffLines: DiffLines): InlineC
 		path: finding.path,
 		line: finding.line,
 		side: 'RIGHT',
-		body: fix ? `${finding.body}\n\n${fix}` : finding.body
+		body: [`**${labelOf(finding)}**`, finding.body, fix].filter(Boolean).join('\n\n')
 	};
 	if (rangeOk && finding.startLine !== undefined && finding.startLine !== finding.line) {
 		comment.start_line = finding.startLine;
@@ -300,13 +318,22 @@ function looseFix(finding: Finding) {
 	return replacement ? `Replace with \`${replacement}\`.` : '';
 }
 
-export function buildBlock(
-	review: Review,
-	loose: Finding[],
-	omitted: number,
-	hasFindings: boolean
-) {
-	const parts = [`**Confidence: ${String(review.confidence)}/5**\n${review.confidenceReason}`];
+type BlockOptions = { omitted: number; hasFindings: boolean; tally?: string };
+
+function confidenceSection(review: Review, tally: string) {
+	const lines = [`**Confidence: ${String(review.confidence)}/5**`, review.confidenceReason];
+	if (tally) {
+		lines.push(tally);
+	}
+	for (const gap of review.gaps ?? []) {
+		lines.push(`- ${cell(gap)}`);
+	}
+	return lines.join('\n');
+}
+
+export function buildBlock(review: Review, loose: Finding[], options: BlockOptions) {
+	const { omitted, hasFindings, tally = '' } = options;
+	const parts = [confidenceSection(review, tally)];
 	const points = review.keyPoints.slice(0, MAX_KEY_POINTS).map((p) => `- ${cell(p)}`);
 	parts.push(['**Key points**', '', ...points].join('\n'));
 	if (review.diagram) {
@@ -326,7 +353,7 @@ export function buildBlock(
 				.split(`${f.path}:${String(f.line)}`)
 				.join('this line')
 		);
-		return `- \`${f.path}\` line ${String(f.line)}: ${body}${fix ? ` Fix: ${cell(plainText(fix))}` : ''}`;
+		return `- \`${f.path}\` line ${String(f.line)}: ${labelOf(f)}: ${body}${fix ? ` Fix: ${cell(plainText(fix))}` : ''}`;
 	});
 	if (omitted > 0) {
 		notes.push(
@@ -367,7 +394,11 @@ export function buildPlan(
 	);
 	loose.push(...rejected);
 	return {
-		block: buildBlock(review, loose, omitted, fresh.length > 0 || existing.length > 0),
+		block: buildBlock(review, loose, {
+			omitted,
+			hasFindings: fresh.length > 0 || existing.length > 0,
+			tally: tallyOf(kept)
+		}),
 		review:
 			inline.length > 0
 				? {

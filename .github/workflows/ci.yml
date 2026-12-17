@@ -245,15 +245,16 @@ jobs:
             fi
             echo
             echo "Reply with ONLY one JSON object, with no text before or after it and no code fence, in exactly this shape:"
-            echo '{"confidence": number, "confidenceReason": string, "keyPoints": [string], "diagram": string (optional), "files": [{"path": string, "change": string}], "findings": [{"path": string, "line": number, "startLine": number (optional), "severity": "must-fix" | "nice-to-have", "body": string, "suggestion": string (optional), "fixText": string (optional)}]}'
-            echo "- confidence: an integer from 1 to 5 (5 = safe to merge, 1 = likely broken). confidenceReason: one short plain sentence on why."
+            echo '{"confidence": number, "confidenceReason": string, "gaps": [string] (optional), "keyPoints": [string], "diagram": string (optional), "files": [{"path": string, "change": string}], "findings": [{"path": string, "line": number, "startLine": number (optional), "priority": "P1" | "P2" | "P3", "category": "Bug" | "Security" | "Data" | "Test" | "Performance" | "Maintainability", "body": string, "suggestion": string (optional), "fixText": string (optional)}]}'
+            echo "- confidence: an integer from 1 to 5 (5 = safe to merge, 1 = likely broken). confidenceReason: one short plain sentence on why. If confidence is below 5, name the specific gaps and give at least one finding or a non-empty gaps list."
             echo "- keyPoints: 3 to 6 short plain sentences on what the pull request does, not just file names."
             echo "- diagram: Mermaid source (no code fence), a sequenceDiagram or flowchart. Include it ONLY when the pull request changes how data moves: new or changed endpoints, database read or write paths, background jobs, external API calls or the sign-in flow. Omit it for tooling, config or docs changes."
             echo "- files: up to 10 files that matter, each with a short plain description of the change. Skip lockfiles and generated files."
             echo "- path is the file path as it appears in the diff (the new path)."
             echo "- line is the line number in the new version of the file. It must be an added or context line shown in the diff, otherwise the finding cannot be attached."
             echo "- startLine is optional. Set it only for a multi-line range that ends at line, and only when every line of the range is shown in the diff."
-            echo "- body is the inline comment: one or two very short, easy sentences saying what goes wrong, in plain words."
+            echo "- priority: P1 = must fix before merge (bug, security, data loss or corruption), P2 = should fix (weak or missing test, unhandled edge case, likely future bug), P3 = optional (clarity, small cleanup). category: one of Bug, Security, Data, Test, Performance, Maintainability."
+            echo "- body is the inline comment: one or two short, normal sentences (sentence case, proper punctuation) saying what goes wrong and the concrete input or case that breaks it. No priority or category in the text."
             echo "- Every finding needs a fix. Give suggestion (the exact replacement text for the commented line or range, no code fence) when the fix is local to those lines. Otherwise give fixText, one sentence describing the fix."
             echo
             echo "Comments already on this pull request. Do not repeat or rephrase anything already raised here:"

@@ -55,7 +55,8 @@ const meta = {
 const finding = (over: Partial<Finding> = {}): Finding => ({
 	path: 'src/a.ts',
 	line: 11,
-	severity: 'must-fix',
+	priority: 'P1',
+	category: 'Bug',
 	body: 'Breaks when the list is empty.',
 	fixText: 'Return early when it is empty.',
 	...over
@@ -74,7 +75,9 @@ describe('parseReview', () => {
 	});
 
 	it('accepts an empty findings list', () => {
-		expect(parseReview(JSON.stringify({ ...meta, findings: [] })).findings).toStrictEqual([]);
+		expect(
+			parseReview(JSON.stringify({ ...meta, confidence: 5, findings: [] })).findings
+		).toStrictEqual([]);
 	});
 
 	it('keeps a valid diagram and drops an invalid one', () => {
@@ -89,7 +92,7 @@ describe('parseReview', () => {
 		}
 	});
 
-	const finding1 = { path: 'a', line: 1, severity: 'must-fix', body: 'b', fixText: 'f' };
+	const finding1 = { path: 'a', line: 1, priority: 'P1', category: 'Bug', body: 'b', fixText: 'f' };
 	it.each([
 		['empty text', '', /No JSON object/],
 		['no braces', 'nothing here', /No JSON object/],
@@ -111,9 +114,24 @@ describe('parseReview', () => {
 			/wrong shape/
 		],
 		[
-			'bad severity',
-			JSON.stringify({ ...meta, findings: [{ ...finding1, severity: 'high' }] }),
+			'bad priority',
+			JSON.stringify({ ...meta, findings: [{ ...finding1, priority: 'P4' }] }),
 			/wrong shape/
+		],
+		[
+			'bad category',
+			JSON.stringify({ ...meta, findings: [{ ...finding1, category: 'Style' }] }),
+			/wrong shape/
+		],
+		[
+			'low confidence with no findings and no gaps',
+			JSON.stringify({ ...meta, confidence: 3, findings: [] }),
+			/gaps/
+		],
+		[
+			'low confidence with empty gaps',
+			JSON.stringify({ ...meta, confidence: 3, gaps: [], findings: [] }),
+			/gaps/
 		],
 		[
 			'non-integer line',
@@ -209,20 +227,36 @@ describe('dedupe and caps', () => {
 		expect(kept.map((f) => f.line)).toStrictEqual([12]);
 	});
 
-	it('keeps must-fix findings first and counts the rest', () => {
+	const priorityAt = (i: number): Finding['priority'] => {
+		if (i < 2) {
+			return 'P3';
+		}
+		return i < 4 ? 'P2' : 'P1';
+	};
+
+	it('keeps P1 first, then P2, then P3, and counts the rest', () => {
 		const many = Array.from({ length: 10 }, (_, i) =>
-			finding({ line: i + 1, severity: i < 2 ? 'nice-to-have' : 'must-fix' })
+			finding({ line: i + 1, priority: priorityAt(i) })
 		);
 		const { kept, omitted } = capFindings(many);
 		expect(kept).toHaveLength(8);
-		expect(kept.every((f) => f.severity === 'must-fix')).toBe(true);
+		expect(kept.map((f) => f.priority)).toStrictEqual([
+			'P1',
+			'P1',
+			'P1',
+			'P1',
+			'P1',
+			'P1',
+			'P2',
+			'P2'
+		]);
 		expect(omitted).toBe(2);
 	});
 });
 
 describe('PR description block', () => {
 	const review = { ...meta, diagram: undefined, findings: [] };
-	const block = buildBlock(review, [], 0, true);
+	const block = buildBlock(review, [], { omitted: 0, hasFindings: true });
 
 	it('lists heading, confidence, key points and the files table in order', () => {
 		const order = [
@@ -241,7 +275,10 @@ describe('PR description block', () => {
 	});
 
 	it('includes a mermaid diagram between key points and files when given', () => {
-		const text = buildBlock({ ...review, diagram: 'flowchart TD\n A-->B' }, [], 0, true);
+		const text = buildBlock({ ...review, diagram: 'flowchart TD\n A-->B' }, [], {
+			omitted: 0,
+			hasFindings: true
+		});
 		expect(text).toContain('```mermaid\nflowchart TD\n A-->B\n```');
 		expect(text.indexOf('```mermaid')).toBeGreaterThan(text.indexOf('**Key points**'));
 		expect(text.indexOf('```mermaid')).toBeLessThan(text.indexOf('**Important files changed**'));
@@ -253,7 +290,7 @@ describe('PR description block', () => {
 
 	it('caps key points at six', () => {
 		const keyPoints = Array.from({ length: 9 }, (_, i) => `Point ${String(i)}.`);
-		const text = buildBlock({ ...review, keyPoints }, [], 0, true);
+		const text = buildBlock({ ...review, keyPoints }, [], { omitted: 0, hasFindings: true });
 		expect(text).toContain('Point 5.');
 		expect(text).not.toContain('Point 6.');
 	});
@@ -263,17 +300,21 @@ describe('PR description block', () => {
 			path: `f${String(i)}.ts`,
 			change: 'a | b\nc'
 		}));
-		const text = buildBlock({ ...review, files }, [], 0, true);
+		const text = buildBlock({ ...review, files }, [], { omitted: 0, hasFindings: true });
 		expect(text).toContain('| `f0.ts` | a \\| b c |');
 		expect(text).not.toContain('f10.ts');
 	});
 
 	it('leaves out the table when there are no files', () => {
-		expect(buildBlock({ ...review, files: [] }, [], 0, true)).not.toContain('| File |');
+		expect(
+			buildBlock({ ...review, files: [] }, [], { omitted: 0, hasFindings: true })
+		).not.toContain('| File |');
 	});
 
 	it('says nothing needs changing when there are no findings', () => {
-		expect(buildBlock(review, [], 0, false)).toContain('Nothing worth changing before merge.');
+		expect(buildBlock(review, [], { omitted: 0, hasFindings: false })).toContain(
+			'Nothing worth changing before merge.'
+		);
 		expect(block).not.toContain('Nothing worth changing');
 	});
 
@@ -283,7 +324,10 @@ describe('PR description block', () => {
 	});
 
 	it('replaces an existing block and leaves the rest untouched', () => {
-		const old = buildBlock({ ...review, confidenceReason: 'Old.' }, [], 0, true);
+		const old = buildBlock({ ...review, confidenceReason: 'Old.' }, [], {
+			omitted: 0,
+			hasFindings: true
+		});
 		expect(replaceBlock(`Before\n\n${old}\n\nAfter`, block)).toBe(`Before\n\n${block}\n\nAfter`);
 	});
 
@@ -300,14 +344,71 @@ describe('PR description block', () => {
 					suggestion: 'a + 1'
 				})
 			],
-			2,
-			true
+			{ omitted: 2, hasFindings: true }
 		);
 		expect(text).toContain(
-			'- `x.ts` line 3: Does this handle zero rows? Fix: Return early when it is empty.'
+			'- `x.ts` line 3: P1 · Bug: Does this handle zero rows? Fix: Return early when it is empty.'
 		);
-		expect(text).toContain('- `y.ts` line 4: Off by one. Fix: Replace with `a + 1`.');
+		expect(text).toContain('- `y.ts` line 4: P1 · Bug: Off by one. Fix: Replace with `a + 1`.');
 		expect(text).toContain('- 2 more lower-priority notes were left out.');
+	});
+});
+
+describe('labels and confidence details', () => {
+	const review = { ...meta, diagram: undefined, findings: [] };
+
+	it('puts the script-rendered label on the first line of an inline comment', () => {
+		const lines = new Map([['src/a.ts', new Set([11])]]);
+		const comment = toInlineComment(
+			finding({ priority: 'P2', category: 'Test', body: 'No test covers it.' }),
+			lines
+		);
+		expect(comment.body.startsWith('**P2 · Test**\n\nNo test covers it.\n\nFix: ')).toBe(true);
+	});
+
+	it('renders gaps and a tally under the confidence line', () => {
+		const text = buildBlock(
+			{ ...review, confidence: 3, gaps: ['No test for the empty case.'] },
+			[],
+			{
+				omitted: 0,
+				hasFindings: true,
+				tally: '2 P1, 1 P2'
+			}
+		);
+		expect(text).toContain(
+			'**Confidence: 3/5**\nSmall change with tests.\n2 P1, 1 P2\n- No test for the empty case.'
+		);
+	});
+
+	it('adds a tally of the kept findings to the description', () => {
+		const lines = new Map([['src/a.ts', new Set([11, 12, 13])]]);
+		const plan = buildPlan(
+			{
+				...review,
+				confidence: 3,
+				findings: [
+					finding({ line: 11 }),
+					finding({ line: 12 }),
+					finding({ line: 13, priority: 'P2' })
+				]
+			},
+			lines,
+			'abc',
+			[]
+		);
+		expect(plan.block).toContain('2 P1, 1 P2');
+	});
+
+	it('keeps the label bold only on the comment and plain in the description list', () => {
+		const plan = buildPlan(
+			{ ...review, confidence: 3, findings: [finding({ line: 99, category: 'Data' })] },
+			new Map(),
+			'abc',
+			[]
+		);
+		expect(plan.block).toContain('line 99: P1 · Data: Breaks when the list is empty.');
+		expect(plan.block).not.toContain('**P1');
 	});
 });
 
@@ -330,7 +431,7 @@ describe('buildPlan', () => {
 				path: 'src/a.ts',
 				line: 11,
 				side: 'RIGHT',
-				body: 'Breaks when the list is empty.\n\nFix: Return early when it is empty.'
+				body: '**P1 · Bug**\n\nBreaks when the list is empty.\n\nFix: Return early when it is empty.'
 			}
 		]);
 		expect(plan.review?.comments[0]?.body).not.toContain('src/a.ts');
@@ -358,7 +459,9 @@ describe('suggestions and ranges', () => {
 
 	it('renders a suggestion block for a single line instead of fix text', () => {
 		const c = toInlineComment(withSuggestion({ line: 11 }), lines);
-		expect(c.body).toBe('Breaks when the list is empty.\n\n```suggestion\nconst x = 1;\n```');
+		expect(c.body).toBe(
+			'**P1 · Bug**\n\nBreaks when the list is empty.\n\n```suggestion\nconst x = 1;\n```'
+		);
 		expect(c.start_line).toBeUndefined();
 	});
 
@@ -370,7 +473,9 @@ describe('suggestions and ranges', () => {
 
 	it('renders fix text when there is no suggestion', () => {
 		const c = toInlineComment(finding({ line: 11 }), lines);
-		expect(c.body).toBe('Breaks when the list is empty.\n\nFix: Return early when it is empty.');
+		expect(c.body).toBe(
+			'**P1 · Bug**\n\nBreaks when the list is empty.\n\nFix: Return early when it is empty.'
+		);
 	});
 
 	it('uses start_line for a range inside the diff', () => {
@@ -387,12 +492,12 @@ describe('suggestions and ranges', () => {
 	it('falls back to fix text when the range leaves the diff', () => {
 		const c = toInlineComment(withSuggestion({ startLine: 5, line: 12, fixText: 'Do it.' }), lines);
 		expect(c.start_line).toBeUndefined();
-		expect(c.body).toBe('Breaks when the list is empty.\n\nFix: Do it.');
+		expect(c.body).toBe('**P1 · Bug**\n\nBreaks when the list is empty.\n\nFix: Do it.');
 	});
 
 	it('keeps the comment without a fix when the range is bad and there is no fix text', () => {
 		const c = toInlineComment(withSuggestion({ startLine: 5, line: 12 }), lines);
-		expect(c.body).toBe('Breaks when the list is empty.');
+		expect(c.body).toBe('**P1 · Bug**\n\nBreaks when the list is empty.');
 	});
 
 	it('drops a reversed range', () => {
@@ -405,7 +510,7 @@ describe('suggestions and ranges', () => {
 			withSuggestion({ line: 11, suggestion: ' \n\t', fixText: 'Do it.' }),
 			lines
 		);
-		expect(c.body).toBe('Breaks when the list is empty.\n\nFix: Do it.');
+		expect(c.body).toBe('**P1 · Bug**\n\nBreaks when the list is empty.\n\nFix: Do it.');
 		expect(c.body).not.toContain('suggestion');
 	});
 
@@ -514,7 +619,7 @@ describe('closing line and voice guard', () => {
 			[]
 		);
 		expect(plan.block).toContain(
-			'`src/a.ts` line 11: bad at this line - run `x --y`. Fix: rename it.'
+			'`src/a.ts` line 11: P1 · Bug: bad at this line - run `x --y`. Fix: rename it.'
 		);
 	});
 
@@ -532,7 +637,7 @@ describe('closing line and voice guard', () => {
 			[]
 		);
 		expect(plan.review?.comments.map((c) => c.line)).toStrictEqual([12]);
-		expect(plan.block).toContain('`src/a.ts` line 11: Bad voice.');
+		expect(plan.block).toContain('`src/a.ts` line 11: P1 · Bug: Bad voice.');
 		expect(plan.block).not.toContain('**Bad**');
 	});
 });
