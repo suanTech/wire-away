@@ -131,7 +131,9 @@ export const invites = pgTable(
 		acceptedAt: timestamp('accepted_at', { withTimezone: true })
 	},
 	(t) => [
-		unique('invites_workshop_id_email_key').on(t.workshopId, t.email),
+		uniqueIndex('invites_workshop_id_email_pending_key')
+			.on(t.workshopId, t.email)
+			.where(sql`${t.acceptedAt} is null`),
 		index('invites_email_idx').on(t.email),
 		check('invites_email_lowercase', sql`${t.email} = lower(${t.email})`),
 		check('invites_email_not_blank', sql`${t.email} ~ '[^[:space:]]'`)

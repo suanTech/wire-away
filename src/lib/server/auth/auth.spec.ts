@@ -170,6 +170,49 @@ describe('invite-only Google sign-in', () => {
 		]);
 	});
 
+	it('refuses a session to a removed user with no memberships or pending invites', async () => {
+		const workshop = await seedWorkshop();
+		await createInvite(db, {
+			workshopId: workshop.id,
+			email: 'removed@example.com',
+			role: 'reviewer'
+		});
+		const first = await signInWithGoogle('removed@example.com');
+		expect(first.error).toBeNull();
+		await db.delete(s.memberships);
+		await db.delete(s.sessions);
+
+		const again = await signInWithGoogle('removed@example.com');
+
+		expect(again.error).toBe('unable to create session');
+		expect(again.data).toBeNull();
+		expect(await db.select().from(s.sessions)).toStrictEqual([]);
+		expect(await db.select().from(s.users)).toHaveLength(1);
+	});
+
+	it('lets a removed user back in after a new invite', async () => {
+		const workshop = await seedWorkshop();
+		await createInvite(db, {
+			workshopId: workshop.id,
+			email: 'back@example.com',
+			role: 'reviewer'
+		});
+		await signInWithGoogle('back@example.com');
+		await db.delete(s.memberships);
+		await createInvite(db, {
+			workshopId: workshop.id,
+			email: 'back@example.com',
+			role: 'approver'
+		});
+
+		const again = await signInWithGoogle('back@example.com');
+
+		expect(again.error).toBeNull();
+		expect(await db.select({ role: s.memberships.role }).from(s.memberships)).toStrictEqual([
+			{ role: 'approver' }
+		]);
+	});
+
 	it('accepts an invite to another workshop the next time an existing user signs in', async () => {
 		const first = await seedWorkshop('First');
 		const second = await seedWorkshop('Second');

@@ -30,7 +30,7 @@ A Google account can only create a user when a pending invite exists for its ver
 pnpm invite "<workshop name or id>" <email> <reviewer|approver>
 ```
 
-A workshop name that does not exist yet is created. Setup steps, including the Google Cloud Console client, are in [Sign-in setup](docs/INFRASTRUCTURE.md#sign-in-setup).
+A workshop name that does not exist yet is created. It refuses if the email already has a pending invite to that workshop or already belongs to it. Someone removed from every workshop can no longer sign in until invited again. Setup steps, including the Google Cloud Console client, are in [Sign-in setup](docs/INFRASTRUCTURE.md#sign-in-setup).
 
 ## Workshop isolation
 

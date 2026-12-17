@@ -1,0 +1,2 @@
+ALTER TABLE "invites" DROP CONSTRAINT "invites_workshop_id_email_key";--> statement-breakpoint
+CREATE UNIQUE INDEX "invites_workshop_id_email_pending_key" ON "invites" USING btree ("workshop_id","email") WHERE "invites"."accepted_at" is null;
