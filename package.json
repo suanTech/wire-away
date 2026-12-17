@@ -25,6 +25,7 @@
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "node --env-file-if-exists=.env node_modules/drizzle-kit/bin.cjs migrate",
 		"db:up": "docker compose up -d --wait",
+		"invite": "node --env-file-if-exists=.env scripts/invite.ts",
 		"db:down": "docker compose down"
 	},
 	"devDependencies": {
@@ -58,7 +59,9 @@
 		"node": ">=24"
 	},
 	"dependencies": {
+		"better-auth": "^1.7.30",
 		"drizzle-orm": "^0.45.4",
-		"postgres": "^4.3.0"
+		"postgres": "^4.3.0",
+		"zod": "^4.6.7"
 	}
 }

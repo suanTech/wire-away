@@ -13,7 +13,8 @@ AI extracts and proposes; qualified people confirm electrical specifications. Th
 - TypeScript / SvelteKit 3 (Svelte 5), `adapter-node`
 - Drizzle + Postgres 17. Tests use in-memory PGlite.
 - Vision-capable AI provider, starting with Gemini Flash
-- Zod for validating AI output, forms and external responses (not installed yet)
+- Zod for validating AI output, forms and external responses
+- Better Auth for Google sign-in, with sessions in Postgres
 
 ## Production
 
@@ -21,7 +22,15 @@ One AWS Lightsail instance in Sydney runs the app and Postgres 17, behind Caddy 
 
 ## Sign-in
 
-Google sign-in (OpenID Connect), invite-only, with our own revocable sessions stored in Postgres. The library is not chosen yet.
+Google sign-in through [Better Auth](https://www.better-auth.com), invite-only, with revocable sessions stored in Postgres. Every page except `/sign-in` and `/api/auth/*` needs a signed-in user.
+
+A Google account can only create a user when a pending invite exists for its verified email (matched case-insensitively). Signing in accepts every pending invite for that email and adds the matching workshop memberships. There is no admin UI yet, so invites are created from the command line:
+
+```sh
+pnpm invite "<workshop name or id>" <email> <reviewer|approver>
+```
+
+A workshop name that does not exist yet is created. Setup steps, including the Google Cloud Console client, are in [Sign-in setup](docs/INFRASTRUCTURE.md#sign-in-setup).
 
 ## Workshop isolation
 
@@ -36,8 +45,11 @@ cp .env.example .env
 pnpm install
 pnpm db:up
 pnpm db:migrate
+pnpm invite "My Workshop" you@example.com approver
 pnpm dev
 ```
+
+Fill in the `BETTER_AUTH_*` and `GOOGLE_*` values in `.env` first (see [Sign-in setup](docs/INFRASTRUCTURE.md#sign-in-setup)). Without them the app builds, but every request fails with a message naming the missing variable.
 
 `pnpm check` runs typecheck, lint and tests. `pnpm db:generate` creates a migration after a schema change. `pnpm db:down` stops the local database.
 

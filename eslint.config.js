@@ -12,23 +12,36 @@ import noComments from './eslint/rules/no-comments.ts';
 const local = { rules: { 'no-comments': noComments } };
 
 const testFiles = ['**/*.{spec,test}.{js,ts}'];
-const dbClientModules = [
-	'$lib/server/db',
-	'$lib/server/db/*',
-	'**/server/db',
-	'**/server/db/*',
+const dbDriverModules = [
 	'drizzle-orm',
 	'drizzle-orm/*',
 	'postgres',
 	'@electric-sql/pglite',
 	'@electric-sql/pglite/*'
 ];
+const dbClientModules = [
+	'$lib/server/db',
+	'$lib/server/db/*',
+	'**/server/db',
+	'**/server/db/*',
+	...dbDriverModules
+];
 
 const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
-	{ ignores: ['scripts/*', '!scripts/ci/', 'docs/**', 'prototype/**', 'tmp/**', 'drizzle/**'] },
+	{
+		ignores: [
+			'scripts/*',
+			'!scripts/ci/',
+			'!scripts/invite.ts',
+			'docs/**',
+			'prototype/**',
+			'tmp/**',
+			'drizzle/**'
+		]
+	},
 	js.configs.recommended,
 	ts.configs.strictTypeChecked,
 	svelte.configs.recommended,
@@ -113,7 +126,7 @@ export default defineConfig(
 	},
 	{
 		files: ['src/**/*.{ts,svelte}', 'eslint/**/*.ts', 'scripts/ci/**/*.ts'],
-		ignores: ['src/lib/server/db/**', ...testFiles],
+		ignores: ['src/lib/server/db/**', 'src/lib/server/auth/**', ...testFiles],
 		rules: {
 			'no-restricted-imports': [
 				'error',
@@ -122,6 +135,23 @@ export default defineConfig(
 						{
 							group: dbClientModules,
 							message: 'Only src/lib/server/db/** may import the database client.'
+						}
+					]
+				}
+			]
+		}
+	},
+	{
+		files: ['src/lib/server/auth/**/*.ts'],
+		ignores: testFiles,
+		rules: {
+			'no-restricted-imports': [
+				'error',
+				{
+					patterns: [
+						{
+							group: dbDriverModules,
+							message: 'Auth goes through src/lib/server/db/**, not the database driver.'
 						}
 					]
 				}

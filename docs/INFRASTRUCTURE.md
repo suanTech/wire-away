@@ -45,10 +45,32 @@ One repository, one server, one app process, one database. No Redis, separate wo
 
 ## Sign-in
 
-- **Google sign-in** ("Continue with Google") over **OpenID Connect**, with `state` and **PKCE** checks, using a maintained OIDC library (to be confirmed). No passwords to store or reset.
-- Sessions are our own: a `sessions` table in PostgreSQL, referenced by a secure, HTTP-only cookie. Deleting a row signs that person out, so sessions can be revoked at any time.
-- **Invite-only:** a Google sign-in only gets in if the verified Google email (case-insensitive) matches a pending invite or an existing membership. Anyone else sees a "no access, ask your admin" screen and no company data.
+- **Google sign-in** ("Sign in with Google") with `state` and **PKCE** checks, using **Better Auth** (`better-auth`) with its Drizzle adapter. Google is the only provider. No passwords to store or reset.
+- Sessions are our own: a `sessions` table in PostgreSQL, referenced by a secure, HTTP-only cookie. Deleting a row signs that person out, so sessions can be revoked at any time. Better Auth also uses `users`, `accounts` and `verifications`.
+- **Invite-only:** an `invites` table holds (workshop, lower-cased email, role). A Google account can only create a user if its verified email matches a pending invite; otherwise no user row is written and the person is sent back to `/sign-in` with a "no access, ask your admin" message. Each sign-in accepts any pending invites for the user's email and creates the memberships.
+- Code: `src/lib/server/auth/` (Better Auth setup and route guard), `src/lib/server/db/invites.ts` (invite queries), `src/hooks.server.ts` (puts `user` and `session` on `event.locals` and redirects signed-out visitors to `/sign-in`).
 - Later, if needed: allow a company's Google Workspace domain instead of per-person invites, or an email sign-in link for staff without Google accounts.
+
+### Sign-in setup
+
+Environment variables (all optional at build time; the app fails at request time, naming the missing one, if any is unset):
+
+| Variable | Value |
+|---|---|
+| `BETTER_AUTH_SECRET` | Random secret for signing cookies, e.g. `openssl rand -base64 32`. Different per environment. |
+| `BETTER_AUTH_URL` | Public base URL of the app, e.g. `http://localhost:5173` locally or `https://<domain>` in production. |
+| `GOOGLE_CLIENT_ID` | From the Google OAuth client below. |
+| `GOOGLE_CLIENT_SECRET` | From the Google OAuth client below. |
+
+Done by hand in [Google Cloud Console](https://console.cloud.google.com/) (once per environment, or one client with both URIs):
+
+1. Create or pick a project, then open **APIs & Services → OAuth consent screen**. Choose **External**, fill in the app name and support email, and keep the scopes to `openid`, `email` and `profile`. While the app is in testing, add the people who will sign in as test users, or publish the app.
+2. Open **APIs & Services → Credentials → Create credentials → OAuth client ID**, type **Web application**.
+3. Add **Authorised JavaScript origins**: `<BETTER_AUTH_URL>` (e.g. `http://localhost:5173`).
+4. Add **Authorised redirect URIs**: `<BETTER_AUTH_URL>/api/auth/callback/google` (e.g. `http://localhost:5173/api/auth/callback/google`).
+5. Copy the client ID and secret into `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` locally, or on the server in production. Never commit them.
+
+Then run `pnpm db:migrate` and invite the first person: `pnpm invite "<workshop name or id>" <email> <reviewer|approver>`.
 
 ## Storage
 
@@ -97,7 +119,7 @@ For a single workshop processing tens of drawing sets a month, the analysis runn
 ### Local development (~$0 fixed)
 
 - PostgreSQL 17 in Docker via `compose.yaml`: `pnpm db:up` to start, `pnpm db:down` to stop, then `pnpm db:migrate`.
-- `DATABASE_URL` in `.env` (see `.env.example`).
+- `DATABASE_URL` and the sign-in variables in `.env` (see `.env.example` and [Sign-in setup](#sign-in-setup)).
 - Tests use **PGlite** (in-memory Postgres), so they run fast and need no Docker.
 - Only pay for Gemini tokens used while testing.
 
@@ -139,7 +161,7 @@ Only add complexity when real usage proves the need:
 
 1. **Extraction feasibility test:** run structured Gemini extraction against representative sample drawings to check accuracy, cross-sheet deduplication, and cost.
 2. **Scaffold the app:** Svelte 5 + SvelteKit + TypeScript + Tailwind, Drizzle schema and migrations, local Postgres in Docker, PGlite tests, CI.
-3. **Sign-in and tenant isolation:** Google sign-in (OIDC, library to be confirmed), `sessions` table, invites, company scoping.
+3. **Sign-in and tenant isolation:** Google sign-in (Better Auth), `sessions` table, invites, company scoping.
 4. **Private uploads:** S3 bucket, signed URLs behind permission checks.
 5. **End-to-end 4-screen workflow:** Jobs → Uploads → Component review → Versioned materials list and CSV/PDF export.
 6. **Production setup:** Lightsail instance, PostgreSQL, TLS, deploy with migrations, spend caps, error logging, nightly backups to S3, snapshots.

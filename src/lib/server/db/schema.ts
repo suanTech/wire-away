@@ -1,5 +1,6 @@
 import {
 	bigint,
+	boolean,
 	check,
 	foreignKey,
 	index,
@@ -19,6 +20,11 @@ import { sql } from 'drizzle-orm';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+	timestamp('updated_at', { withTimezone: true })
+		.notNull()
+		.defaultNow()
+		.$onUpdate(() => new Date());
 
 const boxInRange = (box: AnyPgColumn) => sql`(
 	${box} is null or case
@@ -47,12 +53,90 @@ export const users = pgTable(
 		id: id(),
 		email: text('email').notNull(),
 		name: text('name').notNull(),
-		createdAt: createdAt()
+		emailVerified: boolean('email_verified').notNull().default(false),
+		image: text('image'),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
 	},
 	(t) => [uniqueIndex('users_email_lower_key').on(sql`lower(${t.email})`)]
 );
 
+export const sessions = pgTable(
+	'sessions',
+	{
+		id: id(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		token: text('token').notNull().unique(),
+		expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+		ipAddress: text('ip_address'),
+		userAgent: text('user_agent'),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [index('sessions_user_id_idx').on(t.userId)]
+);
+
+export const accounts = pgTable(
+	'accounts',
+	{
+		id: id(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		providerId: text('provider_id').notNull(),
+		accountId: text('account_id').notNull(),
+		accessToken: text('access_token'),
+		refreshToken: text('refresh_token'),
+		idToken: text('id_token'),
+		accessTokenExpiresAt: timestamp('access_token_expires_at', { withTimezone: true }),
+		refreshTokenExpiresAt: timestamp('refresh_token_expires_at', { withTimezone: true }),
+		scope: text('scope'),
+		password: text('password'),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		unique('accounts_provider_id_account_id_key').on(t.providerId, t.accountId),
+		index('accounts_user_id_idx').on(t.userId)
+	]
+);
+
+export const verifications = pgTable(
+	'verifications',
+	{
+		id: id(),
+		identifier: text('identifier').notNull(),
+		value: text('value').notNull(),
+		expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [index('verifications_identifier_idx').on(t.identifier)]
+);
+
 export const role = pgEnum('role', ['reviewer', 'approver']);
+
+export const invites = pgTable(
+	'invites',
+	{
+		id: id(),
+		workshopId: uuid('workshop_id')
+			.notNull()
+			.references(() => workshops.id, { onDelete: 'cascade' }),
+		email: text('email').notNull(),
+		role: role('role').notNull(),
+		createdAt: createdAt(),
+		acceptedAt: timestamp('accepted_at', { withTimezone: true })
+	},
+	(t) => [
+		unique('invites_workshop_id_email_key').on(t.workshopId, t.email),
+		index('invites_email_idx').on(t.email),
+		check('invites_email_lowercase', sql`${t.email} = lower(${t.email})`),
+		check('invites_email_not_blank', sql`${t.email} ~ '[^[:space:]]'`)
+	]
+);
 
 export const memberships = pgTable(
 	'memberships',
