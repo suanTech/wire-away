@@ -1,17 +1,17 @@
-import { Linter, RuleTester } from 'eslint';
+import eslintComments from '@eslint-community/eslint-plugin-eslint-comments';
+import { Linter, RuleTester, type ESLint } from 'eslint';
 import svelteParser from 'svelte-eslint-parser';
 import { describe, expect, it } from 'vitest';
 import rule from './no-comments';
 
-const finishes = (run: () => unknown) => async () => {
-	await expect(Promise.resolve().then(run)).resolves.toBeUndefined();
-};
 RuleTester.describe = describe;
 RuleTester.it = (name: string, run: () => unknown) => {
-	it(name, finishes(run));
+	it(name, async () => {
+		await expect(Promise.resolve().then(run)).resolves.toBeUndefined();
+	});
 };
-RuleTester.itOnly = (name: string, run: () => unknown) => {
-	it.only(name, finishes(run));
+RuleTester.itOnly = () => {
+	throw new Error('only is not allowed in rule tests');
 };
 
 const tester = new RuleTester({ languageOptions: { ecmaVersion: 2022, sourceType: 'module' } });
@@ -120,13 +120,13 @@ describe('through the real linter', () => {
 			.map((m) => [m.line, m.column, m.messageId]);
 
 	it('reports a next-line directive that names this rule', () => {
-		expect(own('// eslint-disable-next-line local/no-comments\nconst a = 1;')).toEqual([
+		expect(own('// eslint-disable-next-line local/no-comments\nconst a = 1;')).toStrictEqual([
 			[1, 1, 'noComment']
 		]);
 	});
 
 	it('reports a directive for another rule that has a reason in the wrong place', () => {
-		expect(own('// eslint-disable-next-line no-console because\nconsole.log(1);')).toEqual([
+		expect(own('// eslint-disable-next-line no-console because\nconsole.log(1);')).toStrictEqual([
 			[1, 1, 'noComment']
 		]);
 	});
@@ -134,11 +134,11 @@ describe('through the real linter', () => {
 	it('reports eslint-env, which ESLint itself also rejects', () => {
 		const messages = lint('/* eslint-env node */\nconst a = 1;');
 		expect(messages.some((m) => m.fatal === true)).toBe(true);
-		expect(own('/* eslint-env node */\nconst a = 1;')).toEqual([[1, 1, 'noComment']]);
+		expect(own('/* eslint-env node */\nconst a = 1;')).toStrictEqual([[1, 1, 'noComment']]);
 	});
 
 	it('allows a directive for other rules', () => {
-		expect(own('// eslint-disable-next-line no-console\nconsole.log(1);')).toEqual([]);
+		expect(own('// eslint-disable-next-line no-console\nconsole.log(1);')).toStrictEqual([]);
 	});
 });
 
@@ -186,4 +186,38 @@ svelteTester.run('no-comments (svelte)', rule, {
 			errors: [...at(1, 1, 1, 11), ...at(3, 1, 3, 5), ...at(6, 1, 6, 8)]
 		}
 	]
+});
+
+describe('block-form disable of this rule', () => {
+	const commentsPlugin = eslintComments as unknown as ESLint.Plugin;
+	const lint = (code: string) =>
+		new Linter().verify(code, {
+			plugins: {
+				local: { rules: { 'no-comments': rule } },
+				'@eslint-community/eslint-comments': commentsPlugin
+			},
+			rules: {
+				'local/no-comments': 'error',
+				'@eslint-community/eslint-comments/no-restricted-disable': ['error', 'local/no-comments']
+			}
+		});
+
+	it.each([
+		['block form', '/* eslint-disable local/no-comments */\nconst a = 1;'],
+		['block form with a reason', '/* eslint-disable local/no-comments -- reason */\nconst a = 1;'],
+		[
+			'block form among other rules',
+			'/* eslint-disable no-console, local/no-comments */\nconst a = 1;'
+		]
+	])('is reported for %s', (_, code) => {
+		expect(lint(code).map((m) => m.ruleId)).toContain(
+			'@eslint-community/eslint-comments/no-restricted-disable'
+		);
+	});
+
+	it('does not report a block disable of another rule', () => {
+		expect(
+			lint('/* eslint-disable no-console */\nconst a = 1;').map((m) => m.ruleId)
+		).not.toContain('@eslint-community/eslint-comments/no-restricted-disable');
+	});
 });

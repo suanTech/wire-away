@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from './client';
-import { openTestDb } from './test-db';
+import { one, openTestDb } from './test-db';
 import * as s from './schema';
 
 const box = { x: 0.1, y: 0.1, w: 0.2, h: 0.2 };
@@ -13,7 +13,9 @@ async function constraintOf(promise: PromiseLike<unknown>) {
 		let current: unknown = error;
 		while (current instanceof Error) {
 			const constraint = (current as Error & { constraint?: string }).constraint;
-			if (constraint) return constraint;
+			if (constraint) {
+				return constraint;
+			}
 			current = current.cause;
 		}
 		throw error;
@@ -22,52 +24,65 @@ async function constraintOf(promise: PromiseLike<unknown>) {
 }
 
 async function seedJob(db: Db, workshopId: string, name: string) {
-	const [job] = await db.insert(s.jobs).values({ workshopId, name }).returning();
-	const [asset] = await db
-		.insert(s.assets)
-		.values({
-			jobId: job.id,
-			filename: `${name}.pdf`,
-			contentType: 'application/pdf',
-			byteSize: 10,
-			storageKey: `${name}/asset`
-		})
-		.returning();
-	const [page] = await db
-		.insert(s.pages)
-		.values({ assetId: asset.id, jobId: job.id, pageNumber: 1, storageKey: `${name}/1` })
-		.returning();
-	const [run] = await db.insert(s.analysisRuns).values({ jobId: job.id }).returning();
-	const [part] = await db
-		.insert(s.aiParts)
-		.values({
-			runId: run.id,
-			jobId: job.id,
-			pageId: page.id,
-			tag: 'F1',
-			kind: 'fuse',
-			description: 'Fuse',
-			box
-		})
-		.returning();
+	const job = one(await db.insert(s.jobs).values({ workshopId, name }).returning());
+	const asset = one(
+		await db
+			.insert(s.assets)
+			.values({
+				jobId: job.id,
+				filename: `${name}.pdf`,
+				contentType: 'application/pdf',
+				byteSize: 10,
+				storageKey: `${name}/asset`
+			})
+			.returning()
+	);
+	const page = one(
+		await db
+			.insert(s.pages)
+			.values({ assetId: asset.id, jobId: job.id, pageNumber: 1, storageKey: `${name}/1` })
+			.returning()
+	);
+	const run = one(await db.insert(s.analysisRuns).values({ jobId: job.id }).returning());
+	const part = one(
+		await db
+			.insert(s.aiParts)
+			.values({
+				runId: run.id,
+				jobId: job.id,
+				pageId: page.id,
+				tag: 'F1',
+				kind: 'fuse',
+				description: 'Fuse',
+				box
+			})
+			.returning()
+	);
 	return { job, asset, page, run, part };
 }
 
 describe('database', () => {
 	let db: Db;
+	let reset: () => Promise<void>;
 	let close: () => Promise<void>;
 	let workshop: typeof s.workshops.$inferSelect;
 	let user: typeof s.users.$inferSelect;
 	let a: Awaited<ReturnType<typeof seedJob>>;
 	let b: Awaited<ReturnType<typeof seedJob>>;
 
+	beforeAll(async () => {
+		({ db, reset, close } = await openTestDb());
+	});
+
+	afterAll(async () => {
+		await close();
+	});
+
 	beforeEach(async () => {
-		({ db, close } = await openTestDb());
-		[workshop] = await db.insert(s.workshops).values({ name: 'Shop' }).returning();
-		[user] = await db
-			.insert(s.users)
-			.values({ email: 'Alex@Example.com', name: 'Alex' })
-			.returning();
+		workshop = one(await db.insert(s.workshops).values({ name: 'Shop' }).returning());
+		user = one(
+			await db.insert(s.users).values({ email: 'Alex@Example.com', name: 'Alex' }).returning()
+		);
 		await db
 			.insert(s.memberships)
 			.values({ userId: user.id, workshopId: workshop.id, role: 'reviewer' });
@@ -76,7 +91,7 @@ describe('database', () => {
 	});
 
 	afterEach(async () => {
-		await close();
+		await reset();
 	});
 
 	const decision = (over: Partial<typeof s.partDecisions.$inferInsert> = {}) =>
@@ -123,15 +138,15 @@ describe('database', () => {
 
 	it('links list items to their version and job alongside decisions', async () => {
 		await decision();
-		const [v] = await version().returning();
+		const v = one(await version().returning());
 		await item(v.id, { description: 'Fuse', quantity: 2 });
 		const rows = await db
 			.select({ jobId: s.listVersions.jobId, description: s.listItems.description })
 			.from(s.listItems)
 			.innerJoin(s.listVersions, eq(s.listItems.listVersionId, s.listVersions.id));
-		expect(rows).toEqual([{ jobId: a.job.id, description: 'Fuse' }]);
-		const [stored] = await db.select().from(s.listItems);
-		expect(stored.sourceTags).toEqual([]);
+		expect(rows).toStrictEqual([{ jobId: a.job.id, description: 'Fuse' }]);
+		const stored = one(await db.select().from(s.listItems));
+		expect(stored.sourceTags).toStrictEqual([]);
 	});
 
 	it('defines the decision foreign keys as set null on their own column only', async () => {
@@ -144,7 +159,7 @@ describe('database', () => {
 			where c.conname in ('part_decisions_ai_part_job_fkey', 'part_decisions_page_job_fkey')
 			order by c.conname
 		`);
-		expect(rows.map((r) => [r.conname, r.deltype, r.cols])).toEqual([
+		expect(rows.map((r) => [r.conname, r.deltype, r.cols])).toStrictEqual([
 			['part_decisions_ai_part_job_fkey', 'n', ['ai_part_id']],
 			['part_decisions_page_job_fkey', 'n', ['page_id']]
 		]);
@@ -156,28 +171,28 @@ describe('database', () => {
 			where conname in ('part_decisions_decided_by_users_id_fk', 'list_versions_approved_by_users_id_fk')
 			order by conname
 		`);
-		expect(rows.map((r) => [r.conname, r.deltype])).toEqual([
+		expect(rows.map((r) => [r.conname, r.deltype])).toStrictEqual([
 			['list_versions_approved_by_users_id_fk', 'a'],
 			['part_decisions_decided_by_users_id_fk', 'a']
 		]);
 	});
 
 	it('keeps a decision and its page when its analysis run is deleted', async () => {
-		const [d] = await decision({ pageId: a.page.id });
+		const d = one(await decision({ pageId: a.page.id }));
 		await db.delete(s.analysisRuns).where(eq(s.analysisRuns.id, a.run.id));
-		const [kept] = await db.select().from(s.partDecisions).where(eq(s.partDecisions.id, d.id));
+		const kept = one(await db.select().from(s.partDecisions).where(eq(s.partDecisions.id, d.id)));
 		expect(kept.aiPartId).toBeNull();
 		expect(kept.pageId).toBe(a.page.id);
 		expect(kept.tag).toBe('F1');
-		expect(kept.aiSnapshot).toEqual({ tag: 'F1' });
+		expect(kept.aiSnapshot).toStrictEqual({ tag: 'F1' });
 	});
 
 	it('nulls both links when the asset is deleted, since its pages and parts cascade', async () => {
-		const [d] = await decision({ pageId: a.page.id });
+		const d = one(await decision({ pageId: a.page.id }));
 		await db.delete(s.assets).where(eq(s.assets.id, a.asset.id));
 		expect(await db.select().from(s.pages).where(eq(s.pages.id, a.page.id))).toHaveLength(0);
 		expect(await db.select().from(s.aiParts).where(eq(s.aiParts.id, a.part.id))).toHaveLength(0);
-		const [kept] = await db.select().from(s.partDecisions).where(eq(s.partDecisions.id, d.id));
+		const kept = one(await db.select().from(s.partDecisions).where(eq(s.partDecisions.id, d.id)));
 		expect(kept.pageId).toBeNull();
 		expect(kept.aiPartId).toBeNull();
 		expect(kept.jobId).toBe(a.job.id);
@@ -186,7 +201,7 @@ describe('database', () => {
 
 	it('cascades a job delete to everything under it and leaves other jobs', async () => {
 		await decision();
-		const [v] = await version().returning();
+		const v = one(await version().returning());
 		await item(v.id);
 		await db.delete(s.jobs).where(eq(s.jobs.id, a.job.id));
 		for (const table of [
@@ -486,13 +501,13 @@ describe('database', () => {
 
 	describe('list_items', () => {
 		it('rejects quantity 0 and accepts 1', async () => {
-			const [v] = await version().returning();
+			const v = one(await version().returning());
 			expect(await constraintOf(item(v.id, { quantity: 0 }))).toBe('list_items_quantity_positive');
 			expect(await constraintOf(item(v.id, { quantity: 1 }))).toBeNull();
 		});
 
 		it('rejects duplicate positions', async () => {
-			const [v] = await version().returning();
+			const v = one(await version().returning());
 			await item(v.id);
 			expect(await constraintOf(item(v.id))).toBe('list_items_list_version_id_position_key');
 		});
@@ -545,6 +560,6 @@ describe('database', () => {
 		await decision({ jobId: b.job.id, aiPartId: b.part.id });
 		await db.delete(s.jobs).where(eq(s.jobs.id, a.job.id));
 		const left = await db.select().from(s.partDecisions);
-		expect(left.map((d) => d.jobId)).toEqual([b.job.id]);
+		expect(left.map((d) => d.jobId)).toStrictEqual([b.job.id]);
 	});
 });

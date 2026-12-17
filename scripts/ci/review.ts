@@ -48,11 +48,15 @@ const DIAGRAM_KEYWORDS = [
 ];
 
 export function cleanDiagram(source: string | undefined) {
-	if (source === undefined || source.includes('```')) return undefined;
+	if (source === undefined || source.includes('```')) {
+		return undefined;
+	}
 	const trimmed = source.trim();
 	const first = trimmed.split('\n').find((l) => l.trim() !== '' && !l.trim().startsWith('%%'));
-	if (!first) return undefined;
-	const keyword = first.trim().split(/[\s;]/)[0];
+	if (!first) {
+		return undefined;
+	}
+	const keyword = first.trim().split(/[\s;]/)[0] ?? '';
 	return DIAGRAM_KEYWORDS.includes(keyword) ? trimmed : undefined;
 }
 export type DiffLines = Map<string, Set<number>>;
@@ -75,7 +79,9 @@ export const BLOCK_END = '<!-- ai-review:end -->';
 export function parseReview(text: string): Review {
 	const start = text.indexOf('{');
 	const end = text.lastIndexOf('}');
-	if (start === -1 || end < start) throw new Error('No JSON object found in the review output');
+	if (start === -1 || end < start) {
+		throw new Error('No JSON object found in the review output');
+	}
 	let raw: unknown;
 	try {
 		raw = JSON.parse(text.slice(start, end + 1));
@@ -96,6 +102,16 @@ function unquote(path: string) {
 	return path.startsWith('"') && path.endsWith('"') ? path.slice(1, -1) : path;
 }
 
+function openTarget(files: DiffLines, target: string) {
+	if (target === '/dev/null') {
+		return null;
+	}
+	const path = target.startsWith('b/') ? target.slice(2) : target;
+	const lines = files.get(path) ?? new Set<number>();
+	files.set(path, lines);
+	return lines;
+}
+
 export function parseDiffLines(diff: string): DiffLines {
 	const files: DiffLines = new Map();
 	let current: Set<number> | null = null;
@@ -108,14 +124,7 @@ export function parseDiffLines(diff: string): DiffLines {
 			continue;
 		}
 		if (!inHunk && line.startsWith('+++ ')) {
-			const target = unquote(line.slice(4));
-			if (target === '/dev/null') {
-				current = null;
-			} else {
-				const path = target.startsWith('b/') ? target.slice(2) : target;
-				current = files.get(path) ?? new Set<number>();
-				files.set(path, current);
-			}
+			current = openTarget(files, unquote(line.slice(4)));
 			continue;
 		}
 		const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
@@ -124,7 +133,9 @@ export function parseDiffLines(diff: string): DiffLines {
 			inHunk = true;
 			continue;
 		}
-		if (!inHunk || !current) continue;
+		if (!inHunk || !current) {
+			continue;
+		}
 		if (line.startsWith('+') || line.startsWith(' ')) {
 			current.add(next);
 			next += 1;
@@ -136,7 +147,9 @@ export function parseDiffLines(diff: string): DiffLines {
 export function parseExistingComments(text: string): ExistingComment[] {
 	const comments: ExistingComment[] = [];
 	for (const line of text.split('\n')) {
-		if (!line.trim()) continue;
+		if (!line.trim()) {
+			continue;
+		}
 		const parsed = existingSchema.safeParse(JSON.parse(line));
 		if (parsed.success && parsed.data.line !== null) {
 			comments.push({ path: parsed.data.path, line: parsed.data.line });
@@ -154,8 +167,11 @@ export function splitFindings(findings: Finding[], diffLines: DiffLines) {
 	const inline: Finding[] = [];
 	const loose: Finding[] = [];
 	for (const finding of findings) {
-		if (diffLines.get(finding.path)?.has(finding.line)) inline.push(finding);
-		else loose.push(finding);
+		if (diffLines.get(finding.path)?.has(finding.line)) {
+			inline.push(finding);
+		} else {
+			loose.push(finding);
+		}
 	}
 	return { inline, loose };
 }
@@ -205,38 +221,64 @@ export function capFindings(findings: Finding[]) {
 
 function rangeInDiff(finding: Finding, diffLines: DiffLines) {
 	const lines = diffLines.get(finding.path);
-	if (!lines) return false;
+	if (!lines) {
+		return false;
+	}
 	const start = finding.startLine ?? finding.line;
-	if (start > finding.line) return false;
+	if (start > finding.line) {
+		return false;
+	}
 	for (let n = start; n <= finding.line; n += 1) {
-		if (!lines.has(n)) return false;
+		if (!lines.has(n)) {
+			return false;
+		}
 	}
 	return true;
 }
 
-export function toInlineComment(finding: Finding, diffLines: DiffLines): InlineComment {
-	const rangeOk = finding.startLine !== undefined && rangeInDiff(finding, diffLines);
+function fixBlock(finding: Finding, rangeOk: boolean) {
 	const suggestionOk =
 		finding.suggestion !== undefined &&
 		finding.suggestion.trim() !== '' &&
 		!finding.suggestion.includes('```') &&
 		(finding.startLine === undefined || rangeOk);
-	const fix = suggestionOk
-		? `\`\`\`suggestion\n${finding.suggestion ?? ''}\n\`\`\``
-		: finding.fixText
-			? `Fix: ${finding.fixText}`
-			: '';
+	if (suggestionOk) {
+		return `\`\`\`suggestion\n${finding.suggestion ?? ''}\n\`\`\``;
+	}
+	return finding.fixText ? `Fix: ${finding.fixText}` : '';
+}
+
+export function toInlineComment(finding: Finding, diffLines: DiffLines): InlineComment {
+	const rangeOk = finding.startLine !== undefined && rangeInDiff(finding, diffLines);
+	const fix = fixBlock(finding, rangeOk);
 	const comment: InlineComment = {
 		path: finding.path,
 		line: finding.line,
 		side: 'RIGHT',
 		body: fix ? `${finding.body}\n\n${fix}` : finding.body
 	};
-	if (rangeOk && finding.startLine !== finding.line) {
+	if (rangeOk && finding.startLine !== undefined && finding.startLine !== finding.line) {
 		comment.start_line = finding.startLine;
 		comment.start_side = 'RIGHT';
 	}
 	return comment;
+}
+
+export function plainText(text: string) {
+	return text
+		.split(/(`[^`]*`)/)
+		.map((part, index) =>
+			index % 2 === 1
+				? part
+				: part
+						.replace(/\*\*/g, '')
+						.replace(/^ {0,3}#{1,6}\s+/gm, '')
+						.replace(/\b(?:must[ -]fix|nice[ -]to[ -]have)\b[:,]?\s*/gi, '')
+						.replace(/\bnit:\s*/gi, '')
+						.replace(/\s*(?:--|—)\s*/g, ' - ')
+		)
+		.join('')
+		.trim();
 }
 
 function cell(text: string) {
@@ -244,7 +286,9 @@ function cell(text: string) {
 }
 
 function looseFix(finding: Finding) {
-	if (finding.fixText) return finding.fixText;
+	if (finding.fixText) {
+		return finding.fixText;
+	}
 	const replacement = (finding.suggestion ?? '').trim().replace(/\s+/g, ' ');
 	return replacement ? `Replace with \`${replacement}\`.` : '';
 }
@@ -258,7 +302,9 @@ export function buildBlock(
 	const parts = [`**Confidence: ${String(review.confidence)}/5**\n${review.confidenceReason}`];
 	const points = review.keyPoints.slice(0, MAX_KEY_POINTS).map((p) => `- ${cell(p)}`);
 	parts.push(['**Key points**', '', ...points].join('\n'));
-	if (review.diagram) parts.push(`\`\`\`mermaid\n${review.diagram}\n\`\`\``);
+	if (review.diagram) {
+		parts.push(`\`\`\`mermaid\n${review.diagram}\n\`\`\``);
+	}
 	const files = review.files.slice(0, MAX_FILES);
 	if (files.length > 0) {
 		const rows = files.map((f) => `| \`${cell(f.path)}\` | ${cell(f.change)} |`);
@@ -268,15 +314,24 @@ export function buildBlock(
 	}
 	const notes = loose.map((f) => {
 		const fix = looseFix(f);
-		return `- \`${f.path}\` line ${String(f.line)}: ${cell(f.body)}${fix ? ` Fix: ${cell(fix)}` : ''}`;
+		const body = cell(
+			plainText(f.body)
+				.split(`${f.path}:${String(f.line)}`)
+				.join('this line')
+		);
+		return `- \`${f.path}\` line ${String(f.line)}: ${body}${fix ? ` Fix: ${cell(plainText(fix))}` : ''}`;
 	});
 	if (omitted > 0) {
 		notes.push(
 			`- ${String(omitted)} more lower-priority ${omitted === 1 ? 'note was' : 'notes were'} left out.`
 		);
 	}
-	if (notes.length > 0) parts.push(notes.join('\n'));
-	if (!hasFindings) parts.push('Nothing worth changing before merge.');
+	if (notes.length > 0) {
+		parts.push(notes.join('\n'));
+	}
+	if (!hasFindings) {
+		parts.push('Nothing worth changing before merge.');
+	}
 	return `${BLOCK_START}\n### AI review\n\n${parts.join('\n\n')}\n${BLOCK_END}`;
 }
 

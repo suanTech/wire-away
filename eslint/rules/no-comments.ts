@@ -26,10 +26,10 @@ const OTHER_TAG = /\n\s*@\w/;
 const hasWhy = (text: string) => WHY.test(text.replace(/^[\s*]+/, ''));
 
 function isEslintDirective(text: string, isBlock: boolean) {
-	const head = text.split(REASON_SPLIT)[0];
+	const head = text.split(REASON_SPLIT)[0] ?? '';
 	const match = DISABLE.exec(head);
 	if (match) {
-		const rules = ((match[2] as string | undefined) ?? '').split(',').map((r) => r.trim());
+		const rules = (match[2] ?? '').split(',').map((r) => r.trim());
 		return !rules.includes('local/no-comments');
 	}
 	return isBlock && (ESLINT_CONFIG.test(text) || GLOBALS.test(text));
@@ -38,10 +38,17 @@ function isEslintDirective(text: string, isBlock: boolean) {
 function endsWithBalancedBraces(text: string) {
 	let depth = 0;
 	for (let i = 0; i < text.length; i++) {
-		if (text[i] === '{') depth++;
-		else if (text[i] === '}') depth--;
-		if (depth === 0 && i < text.length - 1) return false;
-		if (depth < 0) return false;
+		if (text[i] === '{') {
+			depth++;
+		} else if (text[i] === '}') {
+			depth--;
+		}
+		if (depth === 0 && i < text.length - 1) {
+			return false;
+		}
+		if (depth < 0) {
+			return false;
+		}
 	}
 	return depth === 0;
 }
@@ -51,26 +58,43 @@ function isSingleTypeTag(text: string) {
 		.replace(/^\*/, '')
 		.replace(/\n\s*\*/g, '\n')
 		.trim();
-	if (OTHER_TAG.test(body)) return false;
-	if (IMPORT_TAG.test(body)) return true;
+	if (OTHER_TAG.test(body)) {
+		return false;
+	}
+	if (IMPORT_TAG.test(body)) {
+		return true;
+	}
 	const match = TYPE_TAG.exec(body);
 	return match !== null && endsWithBalancedBraces(body.slice(match[0].length));
 }
+
+const ALLOWED_PATTERNS = [
+	TS_EXPECT,
+	TS_CHECK,
+	PRETTIER_IGNORE,
+	SVELTE_IGNORE,
+	COVERAGE_IGNORE,
+	VITEST_ENV
+];
 
 function isAllowedScriptComment(
 	comment: { type: string; value: string },
 	isConfigFile: boolean
 ): boolean {
 	const { type, value } = comment;
-	if (type === 'Shebang') return true;
-	const isBlock = type === 'Block';
-	if (isEslintDirective(value, isBlock)) return true;
-	if (TS_EXPECT.test(value) || TS_CHECK.test(value)) return true;
-	if (!isBlock && TRIPLE_SLASH.test(value)) return true;
-	if (PRETTIER_IGNORE.test(value) || SVELTE_IGNORE.test(value) || COVERAGE_IGNORE.test(value))
+	if (type === 'Shebang') {
 		return true;
-	if (VITEST_ENV.test(value)) return true;
-	if (isBlock && isConfigFile && isSingleTypeTag(value)) return true;
+	}
+	const isBlock = type === 'Block';
+	if (isEslintDirective(value, isBlock) || ALLOWED_PATTERNS.some((p) => p.test(value))) {
+		return true;
+	}
+	if (!isBlock && TRIPLE_SLASH.test(value)) {
+		return true;
+	}
+	if (isBlock && isConfigFile && isSingleTypeTag(value)) {
+		return true;
+	}
 	return hasWhy(value);
 }
 
@@ -88,20 +112,28 @@ const rule: Rule.RuleModule = {
 		return {
 			'Program:exit'() {
 				for (const comment of source.getAllComments()) {
-					if (isAllowedScriptComment(comment, isConfigFile)) continue;
-					if (comment.loc) context.report({ loc: comment.loc, messageId: 'noComment' });
+					if (isAllowedScriptComment(comment, isConfigFile)) {
+						continue;
+					}
+					if (comment.loc) {
+						context.report({ loc: comment.loc, messageId: 'noComment' });
+					}
 				}
 			},
 			SvelteHTMLComment(node: MarkupNode) {
 				const text = node.value ?? '';
-				if (hasWhy(text) || PRETTIER_IGNORE.test(text) || SVELTE_IGNORE.test(text)) return;
+				if (hasWhy(text) || PRETTIER_IGNORE.test(text) || SVELTE_IGNORE.test(text)) {
+					return;
+				}
 				context.report({ loc: node.loc, messageId: 'noComment' });
 			},
 			SvelteStyleElement(node: MarkupNode) {
 				const text = source.getText().slice(node.range[0], node.range[1]);
 				for (const match of text.matchAll(/\/\*([\s\S]*?)\*\//g)) {
-					const inner = match[1];
-					if (hasWhy(inner) || PRETTIER_IGNORE.test(inner)) continue;
+					const inner = match[1] ?? '';
+					if (hasWhy(inner) || PRETTIER_IGNORE.test(inner)) {
+						continue;
+					}
 					const start = source.getLocFromIndex(node.range[0] + match.index);
 					const end = source.getLocFromIndex(node.range[0] + match.index + match[0].length);
 					context.report({ loc: { start, end }, messageId: 'noComment' });

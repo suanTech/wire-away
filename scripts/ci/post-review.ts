@@ -10,13 +10,17 @@ import {
 
 function required(name: string) {
 	const value = process.env[name];
-	if (!value) throw new Error(`${name} is not set`);
+	if (!value) {
+		throw new Error(`${name} is not set`);
+	}
 	return value;
 }
 
 function gh(args: string[], input?: string) {
 	const result = spawnSync('gh', args, { input, encoding: 'utf8' });
-	if (result.error) throw result.error;
+	if (result.error) {
+		throw result.error;
+	}
 	if (result.status !== 0) {
 		throw new Error(
 			`gh ${args.slice(0, 3).join(' ')} failed (exit ${String(result.status)}): ${result.stderr}${result.stdout}`

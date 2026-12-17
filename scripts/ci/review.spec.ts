@@ -65,16 +65,16 @@ describe('parseReview', () => {
 	const valid = { ...meta, findings: [finding()] };
 
 	it('parses plain JSON', () => {
-		expect(parseReview(JSON.stringify(valid))).toEqual({ ...valid, diagram: undefined });
+		expect(parseReview(JSON.stringify(valid))).toStrictEqual({ ...valid, diagram: undefined });
 	});
 
 	it('parses JSON inside a code fence with chatter around it', () => {
 		const text = `Here you go\n\`\`\`json\n${JSON.stringify(valid)}\n\`\`\`\nDone`;
-		expect(parseReview(text).findings).toEqual(valid.findings);
+		expect(parseReview(text).findings).toStrictEqual(valid.findings);
 	});
 
 	it('accepts an empty findings list', () => {
-		expect(parseReview(JSON.stringify({ ...meta, findings: [] })).findings).toEqual([]);
+		expect(parseReview(JSON.stringify({ ...meta, findings: [] })).findings).toStrictEqual([]);
 	});
 
 	it('keeps a valid diagram and drops an invalid one', () => {
@@ -145,7 +145,7 @@ describe('parseDiffLines', () => {
 	const lines = parseDiffLines(diff);
 
 	it('records added and context lines by new line number', () => {
-		expect([...(lines.get('src/a.ts') ?? [])]).toEqual([10, 11, 12, 13]);
+		expect([...(lines.get('src/a.ts') ?? [])]).toStrictEqual([10, 11, 12, 13]);
 	});
 
 	it('skips deleted files', () => {
@@ -153,7 +153,7 @@ describe('parseDiffLines', () => {
 	});
 
 	it('records every line of a new file, including lines that start with ++', () => {
-		expect([...(lines.get('src/new.ts') ?? [])]).toEqual([1, 2]);
+		expect([...(lines.get('src/new.ts') ?? [])]).toStrictEqual([1, 2]);
 	});
 
 	it('handles several hunks in one file', () => {
@@ -167,7 +167,7 @@ describe('parseDiffLines', () => {
 			' b',
 			'+c'
 		].join('\n');
-		expect([...(parseDiffLines(multi).get('f') ?? [])]).toEqual([1, 30, 31]);
+		expect([...(parseDiffLines(multi).get('f') ?? [])]).toStrictEqual([1, 30, 31]);
 	});
 
 	it('ignores a no-newline marker', () => {
@@ -179,7 +179,7 @@ describe('parseDiffLines', () => {
 			'+a',
 			'\\ No newline at end of file'
 		].join('\n');
-		expect([...(parseDiffLines(text).get('f') ?? [])]).toEqual([1]);
+		expect([...(parseDiffLines(text).get('f') ?? [])]).toStrictEqual([1]);
 	});
 });
 
@@ -190,15 +190,15 @@ describe('splitFindings', () => {
 		const removedLine = finding({ line: 99 });
 		const otherFile = finding({ path: 'src/other.ts', line: 1 });
 		const { inline, loose } = splitFindings([onLine, removedLine, otherFile], lines);
-		expect(inline).toEqual([onLine]);
-		expect(loose).toEqual([removedLine, otherFile]);
+		expect(inline).toStrictEqual([onLine]);
+		expect(loose).toStrictEqual([removedLine, otherFile]);
 	});
 });
 
 describe('dedupe and caps', () => {
 	it('parses existing comments from JSON lines and skips ones without a line', () => {
 		const text = '{"path":"a.ts","line":3,"body":"x"}\n\n{"path":"b.ts","line":null}\n';
-		expect(parseExistingComments(text)).toEqual([{ path: 'a.ts', line: 3 }]);
+		expect(parseExistingComments(text)).toStrictEqual([{ path: 'a.ts', line: 3 }]);
 	});
 
 	it('drops findings on the same path and line as an existing comment', () => {
@@ -206,7 +206,7 @@ describe('dedupe and caps', () => {
 			[finding({ line: 11 }), finding({ line: 12 })],
 			[{ path: 'src/a.ts', line: 11 }]
 		);
-		expect(kept.map((f) => f.line)).toEqual([12]);
+		expect(kept.map((f) => f.line)).toStrictEqual([12]);
 	});
 
 	it('keeps must-fix findings first and counts the rest', () => {
@@ -325,7 +325,7 @@ describe('buildPlan', () => {
 		expect(plan.review?.commit_id).toBe('abc123');
 		expect(plan.review?.event).toBe('COMMENT');
 		expect(plan.review?.body).toBe('');
-		expect(plan.review?.comments).toEqual([
+		expect(plan.review?.comments).toStrictEqual([
 			{
 				path: 'src/a.ts',
 				line: 11,
@@ -481,6 +481,27 @@ describe('closing line and voice guard', () => {
 		expect(breaksVoice(finding())).toBe(false);
 	});
 
+	it('strips labels, headings, locations and double hyphens from loose findings', () => {
+		const plan = buildPlan(
+			{
+				...review,
+				findings: [
+					finding({
+						line: 11,
+						body: 'Must fix: **bad** at src/a.ts:11 -- run `x --y`.',
+						fixText: 'Nice to have, rename it.'
+					})
+				]
+			},
+			lines,
+			'abc',
+			[]
+		);
+		expect(plan.block).toContain(
+			'`src/a.ts` line 11: bad at this line - run `x --y`. Fix: rename it.'
+		);
+	});
+
 	it('moves a rejected finding to the description list instead of an inline comment', () => {
 		const plan = buildPlan(
 			{
@@ -494,7 +515,8 @@ describe('closing line and voice guard', () => {
 			'abc',
 			[]
 		);
-		expect(plan.review?.comments.map((c) => c.line)).toEqual([12]);
-		expect(plan.block).toContain('`src/a.ts` line 11: **Bad** voice.');
+		expect(plan.review?.comments.map((c) => c.line)).toStrictEqual([12]);
+		expect(plan.block).toContain('`src/a.ts` line 11: Bad voice.');
+		expect(plan.block).not.toContain('**Bad**');
 	});
 });
