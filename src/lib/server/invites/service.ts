@@ -23,6 +23,7 @@ async function acceptPending(store: InviteQueries, userId: string) {
 export function createInviteService(store: InviteStore) {
 	const removeMember = (workshopId: string, userId: string) =>
 		store.transaction(async (tx) => {
+			await tx.lockUser(userId, 'update');
 			const removed = (await tx.deleteMembership(workshopId, userId)) > 0;
 			const released = removed && (await tx.countMemberships(userId)) === 0;
 			if (released) {
@@ -53,6 +54,13 @@ export function createInviteService(store: InviteStore) {
 			}
 			return (await store.countAccounts(userId)) === 0 && (await store.hasAccess(userId));
 		},
+		settleSession: (userId: string) =>
+			store.transaction(async (tx) => {
+				await tx.lockUser(userId, 'share');
+				if (!(await tx.hasAccess(userId))) {
+					await tx.deleteSessions(userId);
+				}
+			}),
 		revokeSessions: (userId: string) => store.deleteSessions(userId),
 		removeMember,
 		removeMemberByEmail: async (workshopId: string, rawEmail: string) => {

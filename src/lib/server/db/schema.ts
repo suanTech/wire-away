@@ -102,7 +102,7 @@ export const accounts = pgTable(
 	},
 	(t) => [
 		unique('accounts_provider_id_account_id_key').on(t.providerId, t.accountId),
-		index('accounts_user_id_idx').on(t.userId)
+		uniqueIndex('accounts_user_id_key').on(t.userId)
 	]
 );
 

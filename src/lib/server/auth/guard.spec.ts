@@ -160,4 +160,35 @@ describe('route guard', () => {
 		expect(deps.revokeSessions).toHaveBeenCalledWith(user.id);
 		expect(result.locals).toStrictEqual({ user: null, session: null });
 	});
+
+	it('answers 401 to a session-bearing auth request from a user who lost access', async () => {
+		const { deps, run } = setup(true, false);
+
+		const result = await run('/api/auth/get-session');
+
+		expect(result.response?.status).toBe(401);
+		expect(deps.revokeSessions).toHaveBeenCalledWith(user.id);
+		expect(deps.handleAuthRequest).not.toHaveBeenCalled();
+	});
+
+	it('passes auth requests from users with access through to Better Auth', async () => {
+		const { deps, run } = setup(true);
+
+		const result = await run('/api/auth/get-session');
+
+		expect(await result.response?.text()).toBe('auth');
+		expect(deps.handleAuthRequest).toHaveBeenCalledOnce();
+	});
+
+	it.each(['/api/auth/sign-in/social', '/api/auth/callback/google'])(
+		'does not check access on %s',
+		async (path) => {
+			const { deps, run } = setup(true, false);
+
+			const result = await run(path);
+
+			expect(await result.response?.text()).toBe('auth');
+			expect(deps.getSession).not.toHaveBeenCalled();
+		}
+	);
 });

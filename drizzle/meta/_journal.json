@@ -43,6 +43,13 @@
       "when": 1797578770965,
       "tag": "0005_auth_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797580149910,
+      "tag": "0006_one_account_per_user",
+      "breakpoints": true
     }
   ]
 }

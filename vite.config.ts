@@ -25,7 +25,10 @@ export default defineConfig({
 					name: 'server',
 					environment: 'node',
 					include: ['src/**/*.{test,spec}.{js,ts}', 'eslint/**/*.{test,spec}.{js,ts}'],
-					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}'],
+					exclude: [
+						'src/**/*.svelte.{test,spec}.{js,ts}',
+						...(env.STRYKER_MUTATOR_WORKER === undefined ? [] : ['**/*.pg.spec.ts'])
+					],
 					provide: { testDatabaseUrl: env.TEST_DATABASE_URL ?? '', ci: env.CI === 'true' }
 				}
 			}

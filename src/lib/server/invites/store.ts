@@ -65,6 +65,9 @@ function readQueries(db: Db) {
 
 function writeQueries(db: Db) {
 	return {
+		lockUser: async (userId: string, mode: 'update' | 'share') => {
+			await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).for(mode);
+		},
 		deleteMembership: async (workshopId: string, userId: string) => {
 			const removed = await db
 				.delete(memberships)

@@ -13,7 +13,7 @@ import noDynamicImport from './eslint/rules/no-dynamic-import.ts';
 
 const local = { rules: { 'no-comments': noComments, 'no-dynamic-import': noDynamicImport } };
 
-const testFiles = ['**/*.{spec,test}.{js,ts}'];
+const testFiles = ['**/*.{spec,test}.{js,ts}', '**/*.cases.ts'];
 const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 
 export default defineConfig(
@@ -187,7 +187,7 @@ export default defineConfig(
 		}
 	},
 	{
-		files: ['**/*.spec.ts'],
+		files: ['**/*.spec.ts', '**/*.cases.ts'],
 		rules: {
 			'no-restricted-syntax': [
 				'error',

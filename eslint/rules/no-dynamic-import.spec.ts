@@ -27,6 +27,9 @@ tester.run('no-dynamic-import', rule, {
 		bad("const m = require('postgres');"),
 		bad("import { createRequire } from 'node:module';"),
 		bad("import { createRequire } from 'module';"),
-		bad("const url = import.meta.resolve('drizzle-orm');")
+		bad("const url = import.meta.resolve('drizzle-orm');"),
+		bad("const fs = process.getBuiltinModule('node:module');"),
+		bad('const load = module.createRequire(import.meta.url);'),
+		bad("const load = createRequire(import.meta.url)('drizzle-orm');")
 	]
 });

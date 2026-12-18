@@ -1,6 +1,6 @@
 import type { Linter } from 'eslint';
 
-const testFiles = ['**/*.{spec,test}.{js,ts}'];
+const testFiles = ['**/*.{spec,test}.{js,ts}', '**/*.cases.ts'];
 
 const driver = [
 	'drizzle-orm',
@@ -19,7 +19,8 @@ const driver = [
 ];
 const dbLayer = ['**/db/*', '$lib/server/db/*', String.raw`\#lib/server/db/*`];
 const stores = ['**/store', '**/store.ts', '**/store.js'];
-const wiring = ['**/index', '**/index.ts', '**/index.js', '#lib/server/*'];
+const wiring = ['**/index', '**/index.ts', '**/index.js'];
+const directoryImport = String.raw`^(\.{1,2}/?|(\.{1,2}/)+(?!db/?$)[\w-]+/?|[#$]lib/server/(?!db/?$)[\w-]+/?)$`;
 const sourceFiles = ['src/**/*.{ts,js,svelte}', 'eslint/**/*.ts', 'scripts/ci/**/*.{ts,js}'];
 const scriptFiles = ['scripts/**/*.{ts,js,mjs,cjs}'];
 
@@ -65,6 +66,11 @@ const layered = [
 	'src/lib/server/auth/auth.{ts,js}'
 ];
 
+const banWiringDirectory: Ban = {
+	regex: directoryImport,
+	message: "Services take dependencies as arguments; don't import wiring."
+};
+
 const banWiring: Ban = {
 	group: wiring,
 	message: "Services take dependencies as arguments; don't import wiring."
@@ -86,6 +92,7 @@ export const boundaries: Linter.Config[] = [
 		[
 			banDriver,
 			banWiring,
+			banWiringDirectory,
 			banDb([], 'Services hold rules only. Put queries in the store.'),
 			banDbDirectory('Services hold rules only. Put queries in the store.'),
 			{ ...banStores, allowTypeImports: true }

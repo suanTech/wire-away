@@ -72,6 +72,12 @@ describe('import boundaries', () => {
 		['src/lib/server/invites/service.ts', "import { defineConfig } from 'drizzle-kit';"],
 		['src/lib/server/invites/service.ts', "import { getAuth } from '#lib/server/auth/index.ts';"],
 		['src/lib/server/invites/service.ts', "import { x } from '../workshops/index.ts';"],
+		['src/lib/server/invites/service.ts', "import { x } from '../auth';"],
+		['src/lib/server/invites/service.ts', "import { x } from '../auth/';"],
+		['src/lib/server/invites/service.ts', "import { x } from '..';"],
+		['src/lib/server/invites/service.ts', "import { x } from '../';"],
+		['src/lib/server/invites/service.ts', "import { x } from '#lib/server/auth';"],
+		['src/lib/server/invites/service.ts', "import { x } from '$lib/server/auth';"],
 		['src/routes/+page.server.js', "import { eq } from 'drizzle-orm';"],
 		['scripts/foo.mjs', "import { users } from '#lib/server/db/schema.ts';"],
 		['scripts/sub/x.ts', "import { eq } from 'drizzle-orm';"]
@@ -82,7 +88,9 @@ describe('import boundaries', () => {
 	it.each([
 		['src/lib/server/invites/service.ts', "const store = await import('./store.ts');"],
 		['src/routes/+page.server.ts', "import { createRequire } from 'node:module';"],
-		['src/routes/+page.server.ts', "const driver = require('postgres');"]
+		['src/routes/+page.server.ts', "const driver = require('postgres');"],
+		['src/routes/+page.server.ts', "const fs = process.getBuiltinModule('node:module');"],
+		['src/routes/+page.server.ts', "const load = createRequire(import.meta.url)('drizzle-orm');"]
 	])('blocks dynamic loading in %s: %s', (file, source) => {
 		expect(violations(file, source)).toStrictEqual(dynamic);
 	});

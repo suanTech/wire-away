@@ -12,7 +12,15 @@ const rule: Rule.RuleModule = {
 		return {
 			ImportExpression: report,
 			CallExpression(node) {
-				if (node.callee.type === 'Identifier' && node.callee.name === 'require') {
+				const { callee } = node;
+				if (callee.type === 'Identifier' && ['require', 'createRequire'].includes(callee.name)) {
+					report(node);
+				}
+				if (
+					callee.type === 'MemberExpression' &&
+					callee.property.type === 'Identifier' &&
+					['getBuiltinModule', 'createRequire'].includes(callee.property.name)
+				) {
 					report(node);
 				}
 			},

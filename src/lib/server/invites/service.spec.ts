@@ -369,6 +369,29 @@ describe('invite service', () => {
 		});
 	});
 
+	describe('settleSession', () => {
+		it('deletes the sessions of a user without access', async () => {
+			const user = await seedUser('settle@example.com');
+			await seedSessionAndAccount(user.id, 'sub-settle');
+
+			await invites.settleSession(user.id);
+
+			expect(await db.select().from(s.sessions)).toStrictEqual([]);
+			expect(await db.select().from(s.accounts)).toHaveLength(1);
+		});
+
+		it('keeps the sessions of a user with access', async () => {
+			const workshop = await seedWorkshop();
+			const user = await seedUser('keep@example.com');
+			await addMember(user.id, workshop.id);
+			await seedSessionAndAccount(user.id, 'sub-keep');
+
+			await invites.settleSession(user.id);
+
+			expect(await db.select().from(s.sessions)).toHaveLength(1);
+		});
+	});
+
 	describe('revokeSessions', () => {
 		it("deletes only that user's sessions", async () => {
 			const first = await seedUser('one@example.com');
