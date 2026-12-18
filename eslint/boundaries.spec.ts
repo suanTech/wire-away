@@ -2,6 +2,7 @@ import { Linter } from 'eslint';
 import ts from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 import { boundaries } from './boundaries.ts';
+import importBoundaries from './rules/import-boundaries.ts';
 import noDynamicImport from './rules/no-dynamic-import.ts';
 
 const linter = new Linter({ configType: 'flat', cwd: '/repo' });
@@ -12,9 +13,15 @@ const config: Linter.Config[] = [
 		plugins: { '@typescript-eslint': ts.plugin }
 	},
 	{
+		plugins: {
+			local: {
+				rules: { 'no-dynamic-import': noDynamicImport, 'import-boundaries': importBoundaries }
+			}
+		}
+	},
+	{
 		files: ['src/**/*.{ts,js}', 'scripts/**/*.{ts,mjs}'],
 		ignores: ['**/*.spec.ts'],
-		plugins: { local: { rules: { 'no-dynamic-import': noDynamicImport } } },
 		rules: { 'local/no-dynamic-import': 'error' }
 	},
 	...boundaries
@@ -26,7 +33,7 @@ function violations(file: string, source: string) {
 		.map((message) => message.ruleId ?? message.message);
 }
 
-const blocked = ['@typescript-eslint/no-restricted-imports'];
+const blocked = ['local/import-boundaries'];
 const dynamic = ['local/no-dynamic-import'];
 
 describe('import boundaries', () => {
@@ -76,6 +83,17 @@ describe('import boundaries', () => {
 		['src/lib/server/invites/service.ts', "import { x } from '../auth/';"],
 		['src/lib/server/invites/service.ts', "import { x } from '..';"],
 		['src/lib/server/invites/service.ts', "import { x } from '../';"],
+		['src/lib/server/invites/service.ts', "import { x } from '../../server/auth';"],
+		['src/lib/server/invites/service.ts', "import { x } from '../workshops/../auth';"],
+		['src/lib/server/invites/service.ts', "import { x } from '../auth/.';"],
+		['src/lib/server/invites/service.ts', "import { x } from '.././auth';"],
+		['src/lib/server/invites/service.ts', "import { x } from '../../server/db/./schema.ts';"],
+		['src/lib/server/invites/service.ts', "import { x } from '../workshops/../db';"],
+		[
+			'src/routes/+page.server.ts',
+			"import { x } from '../lib/server/invites/../invites/store.ts';"
+		],
+		['src/lib/server/invites/service.ts', "export { x } from '../auth/index.ts';"],
 		['src/lib/server/invites/service.ts', "import { x } from '#lib/server/auth';"],
 		['src/lib/server/invites/service.ts', "import { x } from '$lib/server/auth';"],
 		['src/routes/+page.server.js', "import { eq } from 'drizzle-orm';"],

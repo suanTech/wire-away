@@ -9,9 +9,16 @@ import globals from 'globals';
 import ts from 'typescript-eslint';
 import { boundaries } from './eslint/boundaries.ts';
 import noComments from './eslint/rules/no-comments.ts';
+import importBoundaries from './eslint/rules/import-boundaries.ts';
 import noDynamicImport from './eslint/rules/no-dynamic-import.ts';
 
-const local = { rules: { 'no-comments': noComments, 'no-dynamic-import': noDynamicImport } };
+const local = {
+	rules: {
+		'no-comments': noComments,
+		'no-dynamic-import': noDynamicImport,
+		'import-boundaries': importBoundaries
+	}
+};
 
 const testFiles = ['**/*.{spec,test}.{js,ts}', '**/*.cases.ts'];
 const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');

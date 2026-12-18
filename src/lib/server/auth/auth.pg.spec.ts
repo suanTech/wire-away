@@ -100,6 +100,26 @@ describe.skipIf(url === '')('Google sign-in on real Postgres', () => {
 			expect(await db.select().from(s.accounts)).toStrictEqual([]);
 		});
 
+		it('still removes a raced session when accepting invites throws', async () => {
+			const workshop = await seedWorkshop('A');
+			await invites.invite({ workshopId: workshop.id, email: 'w@example.com', role: 'reviewer' });
+			const first = await signInWithGoogle('w@example.com');
+			const userId = first.data?.user.id ?? '';
+			await invites.removeMember(workshop.id, userId);
+			await invites.invite({ workshopId: workshop.id, email: 'w@example.com', role: 'reviewer' });
+			const failing = createTestAuth(db, {
+				...invites,
+				hasAccess: () => Promise.resolve(true),
+				mayBindAccount: () => Promise.resolve(true),
+				acceptOnSignIn: () => Promise.reject(new Error('accept failed'))
+			});
+			await db.delete(s.invites);
+
+			await failing.signInWithGoogle('w@example.com').catch(() => null);
+
+			expect(await db.select().from(s.sessions)).toStrictEqual([]);
+		});
+
 		it('never leaves a session behind when sign-in races removal', async () => {
 			const workshop = await seedWorkshop('A');
 			await invites.invite({ workshopId: workshop.id, email: 'y@example.com', role: 'reviewer' });

@@ -57,8 +57,11 @@ export function createAuth(
 				create: {
 					before: (session) => invites.hasAccess(session.userId),
 					after: async (session) => {
-						await invites.acceptOnSignIn(session.userId);
-						await invites.settleSession(session.userId);
+						try {
+							await invites.acceptOnSignIn(session.userId);
+						} finally {
+							await invites.settleSession(session.userId);
+						}
 					}
 				}
 			}
