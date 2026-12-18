@@ -1,8 +1,8 @@
 import { betterAuth, type BetterAuthPlugin } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import type { Db } from '#lib/server/db/client.ts';
-import { acceptPendingInvites, hasPendingInvite, mayHoldSession } from '#lib/server/db/invites.ts';
 import { accounts, sessions, users, verifications } from '#lib/server/db/schema.ts';
+import type { InviteService } from '#lib/server/invites/service.ts';
 
 export type AuthConfig = {
 	secret: string;
@@ -11,7 +11,12 @@ export type AuthConfig = {
 	googleClientSecret: string;
 };
 
-export function createAuth(db: Db, config: AuthConfig, plugins: BetterAuthPlugin[] = []) {
+export function createAuth(
+	db: Db,
+	config: AuthConfig,
+	invites: InviteService,
+	plugins: BetterAuthPlugin[] = []
+) {
 	return betterAuth({
 		secret: config.secret,
 		baseURL: config.baseURL,
@@ -36,17 +41,17 @@ export function createAuth(db: Db, config: AuthConfig, plugins: BetterAuthPlugin
 		databaseHooks: {
 			user: {
 				create: {
-					before: async (user) => user.emailVerified && (await hasPendingInvite(db, user.email)),
+					before: (user) => invites.mayCreateUser(user),
 					after: async (user) => {
-						await acceptPendingInvites(db, user.id);
+						await invites.acceptOnSignIn(user.id);
 					}
 				}
 			},
 			session: {
 				create: {
-					before: async (session) => mayHoldSession(db, session.userId),
+					before: (session) => invites.mayHoldSession(session.userId),
 					after: async (session) => {
-						await acceptPendingInvites(db, session.userId);
+						await invites.acceptOnSignIn(session.userId);
 					}
 				}
 			}

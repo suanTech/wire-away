@@ -17,6 +17,7 @@
 		"drizzle.config.ts",
 		"eslint",
 		"scripts/ci",
-		"scripts/invite.ts"
+		"scripts/invite.ts",
+		"scripts/workshop-create.ts"
 	]
 }

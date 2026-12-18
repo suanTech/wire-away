@@ -27,10 +27,15 @@ Google sign-in through [Better Auth](https://www.better-auth.com), invite-only, 
 A Google account can only create a user when a pending invite exists for its verified email (matched case-insensitively). Signing in accepts every pending invite for that email and adds the matching workshop memberships. There is no admin UI yet, so invites are created from the command line:
 
 ```sh
+pnpm workshop:create "<name>"
 pnpm invite "<workshop name or id>" <email> <reviewer|approver>
 ```
 
-A workshop name that does not exist yet is created. It refuses if the email already has a pending invite to that workshop or already belongs to it. Someone removed from every workshop can no longer sign in until invited again. Setup steps, including the Google Cloud Console client, are in [Sign-in setup](docs/INFRASTRUCTURE.md#sign-in-setup).
+`pnpm invite` refuses when the workshop does not exist (create it first), when the email already has a pending invite to that workshop, or when that person is already a member. Someone removed from every workshop can no longer sign in until invited again. Setup steps, including the Google Cloud Console client, are in [Sign-in setup](docs/INFRASTRUCTURE.md#sign-in-setup).
+
+## Server code layout
+
+Feature code in `src/lib/server/<feature>/` is split into a `store.ts` (Drizzle queries only) and a `service.ts` (the rules, given a store). `src/lib/server/db/` holds only the schema, client and test database. Routes, hooks and other code call services. ESLint enforces these boundaries (`eslint/boundaries.ts`): only stores and `db/` may use `drizzle-orm` or the schema, services may import a store's types but not the store itself, and routes may not import stores or the db layer.
 
 ## Workshop isolation
 
@@ -45,6 +50,7 @@ cp .env.example .env
 pnpm install
 pnpm db:up
 pnpm db:migrate
+pnpm workshop:create "My Workshop"
 pnpm invite "My Workshop" you@example.com approver
 pnpm dev
 ```

@@ -7,26 +7,12 @@ import svelte from 'eslint-plugin-svelte';
 import { defineConfig, includeIgnoreFile } from 'eslint/config';
 import globals from 'globals';
 import ts from 'typescript-eslint';
+import { boundaries } from './eslint/boundaries.ts';
 import noComments from './eslint/rules/no-comments.ts';
 
 const local = { rules: { 'no-comments': noComments } };
 
 const testFiles = ['**/*.{spec,test}.{js,ts}'];
-const dbDriverModules = [
-	'drizzle-orm',
-	'drizzle-orm/*',
-	'postgres',
-	'@electric-sql/pglite',
-	'@electric-sql/pglite/*'
-];
-const dbClientModules = [
-	'$lib/server/db',
-	'$lib/server/db/*',
-	'**/server/db',
-	'**/server/db/*',
-	...dbDriverModules
-];
-
 const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 
 export default defineConfig(
@@ -36,6 +22,7 @@ export default defineConfig(
 			'scripts/*',
 			'!scripts/ci/',
 			'!scripts/invite.ts',
+			'!scripts/workshop-create.ts',
 			'docs/**',
 			'prototype/**',
 			'tmp/**',
@@ -124,40 +111,7 @@ export default defineConfig(
 			]
 		}
 	},
-	{
-		files: ['src/**/*.{ts,svelte}', 'eslint/**/*.ts', 'scripts/ci/**/*.ts'],
-		ignores: ['src/lib/server/db/**', 'src/lib/server/auth/**', ...testFiles],
-		rules: {
-			'no-restricted-imports': [
-				'error',
-				{
-					patterns: [
-						{
-							group: dbClientModules,
-							message: 'Only src/lib/server/db/** may import the database client.'
-						}
-					]
-				}
-			]
-		}
-	},
-	{
-		files: ['src/lib/server/auth/**/*.ts'],
-		ignores: testFiles,
-		rules: {
-			'no-restricted-imports': [
-				'error',
-				{
-					patterns: [
-						{
-							group: dbDriverModules,
-							message: 'Auth goes through src/lib/server/db/**, not the database driver.'
-						}
-					]
-				}
-			]
-		}
-	},
+	...boundaries,
 	{
 		files: ['**/*.svelte'],
 		rules: {

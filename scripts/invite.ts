@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { createDb } from '../src/lib/server/db/client.ts';
-import { createInvite, findOrCreateWorkshop } from '../src/lib/server/db/invites.ts';
-
-const usage = 'Usage: pnpm invite <workshop name or id> <email> <reviewer|approver>';
+import { createDb } from '#lib/server/db/client.ts';
+import { createInviteService } from '#lib/server/invites/service.ts';
+import { createInviteStore } from '#lib/server/invites/store.ts';
+import { createWorkshopService } from '#lib/server/workshops/service.ts';
+import { createWorkshopStore } from '#lib/server/workshops/store.ts';
 
 const args = z.tuple([
 	z.string().trim().min(1),
@@ -12,7 +13,7 @@ const args = z.tuple([
 
 const parsed = args.safeParse(process.argv.slice(2));
 if (!parsed.success) {
-	console.error(usage);
+	console.error('Usage: pnpm invite <workshop name or id> <email> <reviewer|approver>');
 	console.error(z.prettifyError(parsed.error));
 	process.exit(1);
 }
@@ -26,11 +27,12 @@ if (!url) {
 
 const { db, close } = createDb(url);
 try {
-	const { workshop, created } = await findOrCreateWorkshop(db, workshopRef);
-	if (created) {
-		console.log(`Created workshop "${workshop.name}" (${workshop.id})`);
-	}
-	const invite = await createInvite(db, { workshopId: workshop.id, email, role });
+	const workshop = await createWorkshopService(createWorkshopStore(db)).find(workshopRef);
+	const invite = await createInviteService(createInviteStore(db)).invite({
+		workshopId: workshop.id,
+		email,
+		role
+	});
 	console.log(`Invited ${invite.email} to "${workshop.name}" as ${invite.role}`);
 } catch (error) {
 	console.error(error instanceof Error ? error.message : error);

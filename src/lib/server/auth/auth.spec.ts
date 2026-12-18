@@ -2,9 +2,10 @@ import { eq } from 'drizzle-orm';
 import { handleOAuthUserInfo } from 'better-auth/oauth2';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '#lib/server/db/client.ts';
-import { createInvite } from '#lib/server/db/invites.ts';
 import * as s from '#lib/server/db/schema.ts';
 import { one, openTestDb } from '#lib/server/db/test-db.ts';
+import { createInviteService, type InviteService } from '#lib/server/invites/service.ts';
+import { createInviteStore } from '#lib/server/invites/store.ts';
 import { createAuth, type Auth } from './auth';
 
 type Context = Parameters<typeof handleOAuthUserInfo>[0];
@@ -12,17 +13,23 @@ type Context = Parameters<typeof handleOAuthUserInfo>[0];
 describe('invite-only Google sign-in', () => {
 	let db: Db;
 	let auth: Auth;
+	let invites: InviteService;
 	let reset: () => Promise<void>;
 	let close: () => Promise<void>;
 
 	beforeAll(async () => {
 		({ db, reset, close } = await openTestDb());
-		auth = createAuth(db, {
-			secret: 'test-secret-that-is-at-least-32-characters',
-			baseURL: 'http://localhost:5173',
-			googleClientId: 'test-client-id',
-			googleClientSecret: 'test-client-secret'
-		});
+		invites = createInviteService(createInviteStore(db));
+		auth = createAuth(
+			db,
+			{
+				secret: 'test-secret-that-is-at-least-32-characters',
+				baseURL: 'http://localhost:5173',
+				googleClientId: 'test-client-id',
+				googleClientSecret: 'test-client-secret'
+			},
+			invites
+		);
 	});
 
 	afterEach(async () => {
@@ -57,7 +64,7 @@ describe('invite-only Google sign-in', () => {
 
 	it('rejects an uninvited Google account without creating a user', async () => {
 		const workshop = await seedWorkshop();
-		await createInvite(db, {
+		await invites.invite({
 			workshopId: workshop.id,
 			email: 'invited@example.com',
 			role: 'reviewer'
@@ -74,7 +81,7 @@ describe('invite-only Google sign-in', () => {
 
 	it('rejects an invited email that Google has not verified', async () => {
 		const workshop = await seedWorkshop();
-		await createInvite(db, {
+		await invites.invite({
 			workshopId: workshop.id,
 			email: 'invited@example.com',
 			role: 'reviewer'
@@ -88,7 +95,7 @@ describe('invite-only Google sign-in', () => {
 
 	it('creates the user, membership and session for an invited email and accepts the invite', async () => {
 		const workshop = await seedWorkshop();
-		const invite = await createInvite(db, {
+		const invite = await invites.invite({
 			workshopId: workshop.id,
 			email: 'approver@example.com',
 			role: 'approver'
@@ -118,8 +125,8 @@ describe('invite-only Google sign-in', () => {
 	it('creates memberships for every workshop that invited the email', async () => {
 		const first = await seedWorkshop('First');
 		const second = await seedWorkshop('Second');
-		await createInvite(db, { workshopId: first.id, email: 'both@example.com', role: 'reviewer' });
-		await createInvite(db, { workshopId: second.id, email: 'both@example.com', role: 'approver' });
+		await invites.invite({ workshopId: first.id, email: 'both@example.com', role: 'reviewer' });
+		await invites.invite({ workshopId: second.id, email: 'both@example.com', role: 'approver' });
 
 		await signInWithGoogle('both@example.com');
 
@@ -134,7 +141,7 @@ describe('invite-only Google sign-in', () => {
 
 	it('signs a returning user in again without duplicating the user or membership', async () => {
 		const workshop = await seedWorkshop();
-		await createInvite(db, {
+		await invites.invite({
 			workshopId: workshop.id,
 			email: 'again@example.com',
 			role: 'reviewer'
@@ -153,7 +160,7 @@ describe('invite-only Google sign-in', () => {
 
 	it('matches invites to Google emails case-insensitively', async () => {
 		const workshop = await seedWorkshop();
-		const invite = await createInvite(db, {
+		const invite = await invites.invite({
 			workshopId: workshop.id,
 			email: '  Mixed.Case@Example.COM ',
 			role: 'reviewer'
@@ -172,7 +179,7 @@ describe('invite-only Google sign-in', () => {
 
 	it('refuses a session to a removed user with no memberships or pending invites', async () => {
 		const workshop = await seedWorkshop();
-		await createInvite(db, {
+		await invites.invite({
 			workshopId: workshop.id,
 			email: 'removed@example.com',
 			role: 'reviewer'
@@ -192,14 +199,14 @@ describe('invite-only Google sign-in', () => {
 
 	it('lets a removed user back in after a new invite', async () => {
 		const workshop = await seedWorkshop();
-		await createInvite(db, {
+		await invites.invite({
 			workshopId: workshop.id,
 			email: 'back@example.com',
 			role: 'reviewer'
 		});
 		await signInWithGoogle('back@example.com');
 		await db.delete(s.memberships);
-		await createInvite(db, {
+		await invites.invite({
 			workshopId: workshop.id,
 			email: 'back@example.com',
 			role: 'approver'
@@ -216,10 +223,10 @@ describe('invite-only Google sign-in', () => {
 	it('accepts an invite to another workshop the next time an existing user signs in', async () => {
 		const first = await seedWorkshop('First');
 		const second = await seedWorkshop('Second');
-		await createInvite(db, { workshopId: first.id, email: 'grow@example.com', role: 'reviewer' });
+		await invites.invite({ workshopId: first.id, email: 'grow@example.com', role: 'reviewer' });
 		await signInWithGoogle('grow@example.com');
 
-		await createInvite(db, { workshopId: second.id, email: 'grow@example.com', role: 'approver' });
+		await invites.invite({ workshopId: second.id, email: 'grow@example.com', role: 'approver' });
 		await signInWithGoogle('grow@example.com');
 
 		const rows = await db.select({ workshopId: s.memberships.workshopId }).from(s.memberships);

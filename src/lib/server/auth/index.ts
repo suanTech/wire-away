@@ -7,6 +7,8 @@ import {
 import { getRequestEvent } from '$app/server';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { getDb } from '#lib/server/db/index.ts';
+import { createInviteService } from '#lib/server/invites/service.ts';
+import { createInviteStore } from '#lib/server/invites/store.ts';
 import { createAuth, type Auth, type AuthConfig } from './auth';
 import { createGuard } from './guard';
 
@@ -29,7 +31,12 @@ function readConfig(): AuthConfig {
 let current: Auth | undefined;
 
 export function getAuth() {
-	current ??= createAuth(getDb(), readConfig(), [sveltekitCookies(getRequestEvent)]);
+	if (!current) {
+		const db = getDb();
+		current = createAuth(db, readConfig(), createInviteService(createInviteStore(db)), [
+			sveltekitCookies(getRequestEvent)
+		]);
+	}
 	return current;
 }
 

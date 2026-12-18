@@ -48,7 +48,7 @@ One repository, one server, one app process, one database. No Redis, separate wo
 - **Google sign-in** ("Sign in with Google") with `state` and **PKCE** checks, using **Better Auth** (`better-auth`) with its Drizzle adapter. Google is the only provider. No passwords to store or reset.
 - Sessions are our own: a `sessions` table in PostgreSQL, referenced by a secure, HTTP-only cookie. Deleting a row signs that person out, so sessions can be revoked at any time. Better Auth also uses `users`, `accounts` and `verifications`.
 - **Invite-only:** an `invites` table holds (workshop, lower-cased email, role); only one invite per workshop and email can be pending at a time. A Google account can only create a user if its verified email matches a pending invite; otherwise no user row is written. Every sign-in also needs a verified email and at least one membership or pending invite, so someone removed from all workshops cannot get a session. Refused people see a "no access, ask your admin" message on `/sign-in`; cancelled or failed Google sign-ins see "try again". Each sign-in accepts any pending invites for the user's email and creates the memberships.
-- Code: `src/lib/server/auth/` (Better Auth setup and route guard), `src/lib/server/db/invites.ts` (invite queries), `src/hooks.server.ts` (puts `user` and `session` on `event.locals` and redirects signed-out visitors to `/sign-in`).
+- Code: `src/lib/server/auth/` (Better Auth setup and route guard), `src/lib/server/invites/` (invite rules in `service.ts`, queries in `store.ts`), `src/lib/server/workshops/` (same split), `src/hooks.server.ts` (puts `user` and `session` on `event.locals` and redirects signed-out visitors to `/sign-in`).
 - Later, if needed: allow a company's Google Workspace domain instead of per-person invites, or an email sign-in link for staff without Google accounts.
 
 ### Sign-in setup
@@ -70,7 +70,7 @@ Done by hand in [Google Cloud Console](https://console.cloud.google.com/) (once 
 4. Add **Authorised redirect URIs**: `<BETTER_AUTH_URL>/api/auth/callback/google` (e.g. `http://localhost:5173/api/auth/callback/google`).
 5. Copy the client ID and secret into `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` locally, or on the server in production. Never commit them.
 
-Then run `pnpm db:migrate` and invite the first person: `pnpm invite "<workshop name or id>" <email> <reviewer|approver>`.
+Then run `pnpm db:migrate`, create the workshop with `pnpm workshop:create "<name>"`, and invite the first person: `pnpm invite "<workshop name or id>" <email> <reviewer|approver>`.
 
 ## Storage
 
