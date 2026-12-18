@@ -53,6 +53,19 @@ describe('invite service', () => {
 		);
 	}
 
+	async function seedSessionAndAccount(userId: string, sub: string) {
+		await db.insert(s.sessions).values({
+			userId,
+			token: `token-${sub}`,
+			expiresAt: new Date(Date.now() + 60_000)
+		});
+		await db.insert(s.accounts).values({ userId, providerId: 'google', accountId: sub });
+	}
+
+	async function addMember(userId: string, workshopId: string) {
+		await db.insert(s.memberships).values({ userId, workshopId, role: 'reviewer' });
+	}
+
 	it('stores invite emails lower-cased and trimmed', async () => {
 		const workshop = await seedWorkshop();
 
@@ -97,7 +110,7 @@ describe('invite service', () => {
 
 	it('refuses to invite someone who is already a member of the workshop', async () => {
 		const workshop = await seedWorkshop();
-		const user = await seedUser('Member@example.com');
+		const user = await seedUser('member@example.com');
 		await db
 			.insert(s.memberships)
 			.values({ userId: user.id, workshopId: workshop.id, role: 'reviewer' });
@@ -148,7 +161,7 @@ describe('invite service', () => {
 		expect(await hasPending('P@Example.com')).toBe(true);
 		expect(await hasPending('other@example.com')).toBe(false);
 
-		const user = await seedUser('P@example.com');
+		const user = await seedUser('p@example.com');
 		expect(await invites.acceptOnSignIn(user.id)).toBe(1);
 		expect(await hasPending('p@example.com')).toBe(false);
 		expect(await invites.acceptOnSignIn(user.id)).toBe(0);
@@ -222,7 +235,7 @@ describe('invite service', () => {
 		});
 	});
 
-	describe('mayHoldSession', () => {
+	describe('hasAccess', () => {
 		it('allows a verified member', async () => {
 			const workshop = await seedWorkshop();
 			const user = await seedUser('m@example.com');
@@ -230,15 +243,15 @@ describe('invite service', () => {
 				.insert(s.memberships)
 				.values({ userId: user.id, workshopId: workshop.id, role: 'reviewer' });
 
-			expect(await invites.mayHoldSession(user.id)).toBe(true);
+			expect(await invites.hasAccess(user.id)).toBe(true);
 		});
 
 		it('allows a verified user with a pending invite matched case-insensitively', async () => {
 			const workshop = await seedWorkshop();
 			await invites.invite({ workshopId: workshop.id, email: 'p@example.com', role: 'reviewer' });
-			const user = await seedUser('P@Example.com');
+			const user = await seedUser('p@example.com');
 
-			expect(await invites.mayHoldSession(user.id)).toBe(true);
+			expect(await invites.hasAccess(user.id)).toBe(true);
 		});
 
 		it('refuses a user with no memberships and no pending invites', async () => {
@@ -252,7 +265,7 @@ describe('invite service', () => {
 			await invites.acceptOnSignIn(user.id);
 			await db.delete(s.memberships);
 
-			expect(await invites.mayHoldSession(user.id)).toBe(false);
+			expect(await invites.hasAccess(user.id)).toBe(false);
 		});
 
 		it('refuses an unverified member', async () => {
@@ -262,11 +275,138 @@ describe('invite service', () => {
 				.insert(s.memberships)
 				.values({ userId: user.id, workshopId: workshop.id, role: 'reviewer' });
 
-			expect(await invites.mayHoldSession(user.id)).toBe(false);
+			expect(await invites.hasAccess(user.id)).toBe(false);
 		});
 
 		it('refuses an unknown user id', async () => {
-			expect(await invites.mayHoldSession('00000000-0000-4000-8000-000000000000')).toBe(false);
+			expect(await invites.hasAccess('00000000-0000-4000-8000-000000000000')).toBe(false);
+		});
+	});
+
+	describe('removeMember', () => {
+		it('deletes sessions and accounts when the last membership goes', async () => {
+			const workshop = await seedWorkshop();
+			const user = await seedUser('last@example.com');
+			await addMember(user.id, workshop.id);
+			await seedSessionAndAccount(user.id, 'sub-last');
+
+			const result = await invites.removeMember(workshop.id, user.id);
+
+			expect(result).toStrictEqual({ removed: true, released: true });
+			expect(await db.select().from(s.memberships)).toStrictEqual([]);
+			expect(await db.select().from(s.sessions)).toStrictEqual([]);
+			expect(await db.select().from(s.accounts)).toStrictEqual([]);
+			expect(await db.select().from(s.users)).toHaveLength(1);
+		});
+
+		it('keeps sessions and accounts while another membership remains', async () => {
+			const first = await seedWorkshop('First');
+			const second = await seedWorkshop('Second');
+			const user = await seedUser('two@example.com');
+			await addMember(user.id, first.id);
+			await addMember(user.id, second.id);
+			await seedSessionAndAccount(user.id, 'sub-two');
+
+			const result = await invites.removeMember(first.id, user.id);
+
+			expect(result).toStrictEqual({ removed: true, released: false });
+			expect(await db.select().from(s.memberships)).toHaveLength(1);
+			expect(await db.select().from(s.sessions)).toHaveLength(1);
+			expect(await db.select().from(s.accounts)).toHaveLength(1);
+		});
+
+		it("never touches another user's sessions and accounts", async () => {
+			const workshop = await seedWorkshop();
+			const gone = await seedUser('gone@example.com');
+			const stays = await seedUser('stays@example.com');
+			await addMember(gone.id, workshop.id);
+			await addMember(stays.id, workshop.id);
+			await seedSessionAndAccount(gone.id, 'sub-gone');
+			await seedSessionAndAccount(stays.id, 'sub-stays');
+
+			await invites.removeMember(workshop.id, gone.id);
+
+			expect((await db.select().from(s.sessions)).map((row) => row.userId)).toStrictEqual([
+				stays.id
+			]);
+			expect((await db.select().from(s.accounts)).map((row) => row.userId)).toStrictEqual([
+				stays.id
+			]);
+		});
+
+		it('reports nothing removed and keeps sessions for a user who is not a member', async () => {
+			const workshop = await seedWorkshop();
+			const user = await seedUser('outsider@example.com');
+			await seedSessionAndAccount(user.id, 'sub-out');
+
+			const result = await invites.removeMember(workshop.id, user.id);
+
+			expect(result).toStrictEqual({ removed: false, released: false });
+			expect(await db.select().from(s.sessions)).toHaveLength(1);
+			expect(await db.select().from(s.accounts)).toHaveLength(1);
+		});
+
+		it('removes by email, ignoring case', async () => {
+			const workshop = await seedWorkshop();
+			const user = await seedUser('mail@example.com');
+			await addMember(user.id, workshop.id);
+
+			const result = await invites.removeMemberByEmail(workshop.id, ' Mail@Example.com ');
+
+			expect(result.removed).toBe(true);
+		});
+
+		it('refuses an unknown email and a non-member', async () => {
+			const workshop = await seedWorkshop();
+			await seedUser('known@example.com');
+
+			await expect(invites.removeMemberByEmail(workshop.id, 'nobody@example.com')).rejects.toThrow(
+				'nobody@example.com has no user'
+			);
+			await expect(invites.removeMemberByEmail(workshop.id, 'known@example.com')).rejects.toThrow(
+				'known@example.com is not a member of this workshop'
+			);
+		});
+	});
+
+	describe('revokeSessions', () => {
+		it("deletes only that user's sessions", async () => {
+			const first = await seedUser('one@example.com');
+			const second = await seedUser('two@example.com');
+			await seedSessionAndAccount(first.id, 'sub-one');
+			await seedSessionAndAccount(second.id, 'sub-two');
+
+			await invites.revokeSessions(first.id);
+
+			expect((await db.select().from(s.sessions)).map((row) => row.userId)).toStrictEqual([
+				second.id
+			]);
+			expect(await db.select().from(s.accounts)).toHaveLength(2);
+		});
+	});
+
+	describe('mayBindAccount', () => {
+		it('allows an accessible user with no account', async () => {
+			const workshop = await seedWorkshop();
+			const user = await seedUser('bind@example.com');
+			await addMember(user.id, workshop.id);
+
+			expect(await invites.mayBindAccount(user.id)).toBe(true);
+		});
+
+		it('refuses a user who already has an account', async () => {
+			const workshop = await seedWorkshop();
+			const user = await seedUser('bound@example.com');
+			await addMember(user.id, workshop.id);
+			await seedSessionAndAccount(user.id, 'sub-bound');
+
+			expect(await invites.mayBindAccount(user.id)).toBe(false);
+		});
+
+		it('refuses a user without access', async () => {
+			const user = await seedUser('noaccess@example.com');
+
+			expect(await invites.mayBindAccount(user.id)).toBe(false);
 		});
 	});
 });

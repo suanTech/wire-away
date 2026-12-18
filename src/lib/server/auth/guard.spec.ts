@@ -24,10 +24,12 @@ const session: Session = {
 	userAgent: null
 };
 
-function setup(signedIn: boolean) {
+function setup(signedIn: boolean, access = true) {
 	const deps: GuardDeps = {
 		handleAuthRequest: vi.fn(() => Promise.resolve(new Response('auth'))),
-		getSession: vi.fn(() => Promise.resolve(signedIn ? { user, session } : null))
+		getSession: vi.fn(() => Promise.resolve(signedIn ? { user, session } : null)),
+		hasAccess: vi.fn(() => Promise.resolve(access)),
+		revokeSessions: vi.fn(() => Promise.resolve())
 	};
 	const resolve = vi.fn(() => Promise.resolve(new Response('page')));
 	const handle = createGuard(deps);
@@ -117,5 +119,45 @@ describe('route guard', () => {
 		expect(await result.response?.text()).toBe('page');
 		expect(resolve).toHaveBeenCalledOnce();
 		expect(result.locals).toStrictEqual({ user, session });
+	});
+
+	it('does not look up access or revoke anything for anonymous visitors', async () => {
+		const { deps, run } = setup(false);
+
+		await run('/jobs/123');
+
+		expect(deps.hasAccess).not.toHaveBeenCalled();
+		expect(deps.revokeSessions).not.toHaveBeenCalled();
+	});
+
+	it('checks access for the signed-in user on every request', async () => {
+		const { deps, run } = setup(true);
+
+		await run('/jobs/123');
+
+		expect(deps.hasAccess).toHaveBeenCalledWith(user.id);
+		expect(deps.revokeSessions).not.toHaveBeenCalled();
+	});
+
+	it('revokes and redirects a signed-in user who has lost access', async () => {
+		const { deps, resolve, run } = setup(true, false);
+
+		const result = await run('/jobs/123');
+
+		expect(result.redirect).toMatchObject({ status: 303, location: '/sign-in' });
+		expect(deps.revokeSessions).toHaveBeenCalledWith(user.id);
+		expect(resolve).not.toHaveBeenCalled();
+		expect(result.locals).toStrictEqual({ user: null, session: null });
+	});
+
+	it('renders the sign-in page for a user who lost access without redirecting in a loop', async () => {
+		const { deps, resolve, run } = setup(true, false);
+
+		const result = await run('/sign-in');
+
+		expect(result.redirect).toBeNull();
+		expect(resolve).toHaveBeenCalledOnce();
+		expect(deps.revokeSessions).toHaveBeenCalledWith(user.id);
+		expect(result.locals).toStrictEqual({ user: null, session: null });
 	});
 });

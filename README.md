@@ -31,11 +31,15 @@ pnpm workshop:create "<name>"
 pnpm invite "<workshop name or id>" <email> <reviewer|approver>
 ```
 
-`pnpm invite` refuses when the workshop does not exist (create it first), when the email already has a pending invite to that workshop, or when that person is already a member. Someone removed from every workshop can no longer sign in until invited again. Setup steps, including the Google Cloud Console client, are in [Sign-in setup](docs/INFRASTRUCTURE.md#sign-in-setup).
+`pnpm invite` refuses when the workshop does not exist (create it first), when the email already has a pending invite to that workshop, or when that person is already a member. Someone removed from every workshop can no longer sign in until invited again.
+
+Linking rule: a Google account (its `sub`) belongs to exactly one user, and a user can have only one Google account. A user row with no Google account yet (an older user, or one whose account was released) is bound on the first sign-in whose verified email matches. A different Google account arriving with an existing user's email is refused with the "no access" message and gets no session. The stored email is never synced from Google: if it changes, an approver invites the new address as a new user.
+
+Access is checked on every request. A signed-in user with no membership and no pending invite is redirected to `/sign-in` and all their sessions are deleted. Remove someone with `pnpm member:remove "<workshop name or id>" <email>`. Removing their last membership also deletes their sessions and Google account, which releases the `sub`. Re-inviting the same email reuses the old user row, so history stays attributed. The cost: a different Google account that also holds a verified copy of the old email (possible with Google Workspace conflicting accounts) could claim the old row after a re-invite. Going stricter is a one-line change (`disableImplicitLinking: true`), at the cost of older users without a Google account and email changes no longer working. Setup steps, including the Google Cloud Console client, are in [Sign-in setup](docs/INFRASTRUCTURE.md#sign-in-setup).
 
 ## Server code layout
 
-Feature code in `src/lib/server/<feature>/` is split into a `store.ts` (Drizzle queries only) and a `service.ts` (the rules, given a store). `src/lib/server/db/` holds only the schema, client and test database. Routes, hooks and other code call services. ESLint enforces these boundaries (`eslint/boundaries.ts`): only stores and `db/` may use `drizzle-orm` or the schema, services may import a store's types but not the store itself, and routes may not import stores or the db layer.
+Feature code in `src/lib/server/<feature>/` is split into a `store.ts` (Drizzle queries only) and a `service.ts` (the rules, given a store). `src/lib/server/db/` holds only the schema, client and test database. Routes, hooks and other code call services. ESLint enforces these boundaries (`eslint/boundaries.ts`): only stores and `db/` may use `drizzle-orm` or the schema, services may import a store's types but not the store itself, and routes may not import stores or the db layer. The same rules cover `.js` files, `.js` specifiers, bare `../db` imports and `scripts/`, services may not import wiring (`index.ts`), and `import()`, `require` and `createRequire` are banned outside tests (`local/no-dynamic-import`).
 
 ## Workshop isolation
 
@@ -57,7 +61,7 @@ pnpm dev
 
 Fill in the `BETTER_AUTH_*` and `GOOGLE_*` values in `.env` first (see [Sign-in setup](docs/INFRASTRUCTURE.md#sign-in-setup)). Without them the app builds, but every request fails with a message naming the missing variable.
 
-`pnpm check` runs typecheck, lint and tests. `pnpm db:generate` creates a migration after a schema change. `pnpm db:down` stops the local database.
+`pnpm check` runs typecheck, lint and tests. Tests in `*.pg.spec.ts` run against real Postgres when `TEST_DATABASE_URL` is set (create a `wireaway_test` database in the local docker Postgres on port 54329; CI uses a service container and fails if it is missing). `pnpm db:generate` creates a migration after a schema change. `pnpm db:down` stops the local database.
 
 ## CI
 

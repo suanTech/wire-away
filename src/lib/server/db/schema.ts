@@ -58,7 +58,10 @@ export const users = pgTable(
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
 	},
-	(t) => [uniqueIndex('users_email_lower_key').on(sql`lower(${t.email})`)]
+	(t) => [
+		uniqueIndex('users_email_lower_key').on(sql`lower(${t.email})`),
+		check('users_email_lowercase', sql`${t.email} = lower(${t.email})`)
+	]
 );
 
 export const sessions = pgTable(

@@ -21,6 +21,17 @@ async function acceptPending(store: InviteQueries, userId: string) {
 }
 
 export function createInviteService(store: InviteStore) {
+	const removeMember = (workshopId: string, userId: string) =>
+		store.transaction(async (tx) => {
+			const removed = (await tx.deleteMembership(workshopId, userId)) > 0;
+			const released = removed && (await tx.countMemberships(userId)) === 0;
+			if (released) {
+				await tx.deleteSessions(userId);
+				await tx.deleteAccounts(userId);
+			}
+			return { removed, released };
+		});
+
 	return {
 		invite: async (input: { workshopId: string; email: string; role: Role }) => {
 			const email = normalizeEmail(input.email);
@@ -35,15 +46,26 @@ export function createInviteService(store: InviteStore) {
 		},
 		mayCreateUser: async (user: { email: string; emailVerified: boolean }) =>
 			user.emailVerified && (await store.findPendingByEmail(normalizeEmail(user.email))).length > 0,
-		mayHoldSession: async (userId: string) => {
-			const user = await store.findUser(userId);
-			if (!user?.emailVerified) {
-				return false;
-			}
-			if ((await store.countMemberships(userId)) > 0) {
+		hasAccess: (userId: string) => store.hasAccess(userId),
+		mayBindAccount: async (userId: string) => {
+			if (!(await store.findUser(userId))) {
 				return true;
 			}
-			return (await store.findPendingByEmail(normalizeEmail(user.email))).length > 0;
+			return (await store.countAccounts(userId)) === 0 && (await store.hasAccess(userId));
+		},
+		revokeSessions: (userId: string) => store.deleteSessions(userId),
+		removeMember,
+		removeMemberByEmail: async (workshopId: string, rawEmail: string) => {
+			const email = normalizeEmail(rawEmail);
+			const userId = await store.findUserIdByEmail(email);
+			if (!userId) {
+				throw new Error(`${email} has no user`);
+			}
+			const result = await removeMember(workshopId, userId);
+			if (!result.removed) {
+				throw new Error(`${email} is not a member of this workshop`);
+			}
+			return result;
 		},
 		acceptOnSignIn: (userId: string) => store.transaction((tx) => acceptPending(tx, userId))
 	};

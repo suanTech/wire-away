@@ -2,13 +2,20 @@ import { Linter } from 'eslint';
 import ts from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 import { boundaries } from './boundaries.ts';
+import noDynamicImport from './rules/no-dynamic-import.ts';
 
 const linter = new Linter({ configType: 'flat', cwd: '/repo' });
 const config: Linter.Config[] = [
 	{
-		files: ['**/*.ts'],
+		files: ['**/*.{ts,js,mjs}'],
 		languageOptions: { parser: ts.parser, sourceType: 'module' },
 		plugins: { '@typescript-eslint': ts.plugin }
+	},
+	{
+		files: ['src/**/*.{ts,js}', 'scripts/**/*.{ts,mjs}'],
+		ignores: ['**/*.spec.ts'],
+		plugins: { local: { rules: { 'no-dynamic-import': noDynamicImport } } },
+		rules: { 'local/no-dynamic-import': 'error' }
 	},
 	...boundaries
 ];
@@ -20,6 +27,7 @@ function violations(file: string, source: string) {
 }
 
 const blocked = ['@typescript-eslint/no-restricted-imports'];
+const dynamic = ['local/no-dynamic-import'];
 
 describe('import boundaries', () => {
 	it.each([
@@ -51,9 +59,32 @@ describe('import boundaries', () => {
 		['src/lib/server/auth/index.ts', "import { users } from '#lib/server/db/schema.ts';"],
 		['src/lib/server/auth/index.ts', "import { eq } from 'drizzle-orm';"],
 		['scripts/invite.ts', "import { invites } from '#lib/server/db/schema.ts';"],
-		['scripts/invite.ts', "import { eq } from 'drizzle-orm';"]
+		['scripts/invite.ts', "import { eq } from 'drizzle-orm';"],
+		['src/lib/server/invites/service.ts', "import { createInviteStore } from './store.js';"],
+		[
+			'src/routes/+page.server.ts',
+			"import { createInviteStore } from '#lib/server/invites/store.js';"
+		],
+		['src/lib/server/invites/service.ts', "import { users } from '../db';"],
+		['src/lib/server/invites/service.ts', "import { users } from '../db/schema.js';"],
+		['src/routes/+page.server.ts', "import { getDb } from '$lib/server/db/index.js';"],
+		['src/lib/server/invites/service.ts', "import pg from 'pg';"],
+		['src/lib/server/invites/service.ts', "import { defineConfig } from 'drizzle-kit';"],
+		['src/lib/server/invites/service.ts', "import { getAuth } from '#lib/server/auth/index.ts';"],
+		['src/lib/server/invites/service.ts', "import { x } from '../workshops/index.ts';"],
+		['src/routes/+page.server.js', "import { eq } from 'drizzle-orm';"],
+		['scripts/foo.mjs', "import { users } from '#lib/server/db/schema.ts';"],
+		['scripts/sub/x.ts', "import { eq } from 'drizzle-orm';"]
 	])('blocks %s from %s', (file, source) => {
 		expect(violations(file, source)).toStrictEqual(blocked);
+	});
+
+	it.each([
+		['src/lib/server/invites/service.ts', "const store = await import('./store.ts');"],
+		['src/routes/+page.server.ts', "import { createRequire } from 'node:module';"],
+		['src/routes/+page.server.ts', "const driver = require('postgres');"]
+	])('blocks dynamic loading in %s: %s', (file, source) => {
+		expect(violations(file, source)).toStrictEqual(dynamic);
 	});
 
 	it.each([
@@ -75,7 +106,10 @@ describe('import boundaries', () => {
 		],
 		['scripts/invite.ts', "import { createDb } from '#lib/server/db/client.ts';"],
 		['scripts/invite.ts', "import { createInviteStore } from '#lib/server/invites/store.ts';"],
-		['src/lib/server/invites/service.spec.ts', "import { eq } from 'drizzle-orm';"]
+		['src/lib/server/invites/service.spec.ts', "import { eq } from 'drizzle-orm';"],
+		['src/lib/server/invites/service.ts', "import type { InviteStore } from './store.js';"],
+		['drizzle.config.ts', "import { defineConfig } from 'drizzle-kit';"],
+		['src/lib/server/auth/index.spec.ts', "const loaded = await import('./index.ts');"]
 	])('allows %s to use %s', (file, source) => {
 		expect(violations(file, source)).toStrictEqual([]);
 	});

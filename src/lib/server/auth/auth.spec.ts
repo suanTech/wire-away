@@ -1,18 +1,18 @@
 import { eq } from 'drizzle-orm';
-import { handleOAuthUserInfo } from 'better-auth/oauth2';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '#lib/server/db/client.ts';
 import * as s from '#lib/server/db/schema.ts';
 import { one, openTestDb } from '#lib/server/db/test-db.ts';
 import { createInviteService, type InviteService } from '#lib/server/invites/service.ts';
 import { createInviteStore } from '#lib/server/invites/store.ts';
-import { createAuth, type Auth } from './auth';
-
-type Context = Parameters<typeof handleOAuthUserInfo>[0];
+import type { Auth } from './auth';
+import { createTestAuth } from './test-auth';
 
 describe('invite-only Google sign-in', () => {
 	let db: Db;
 	let auth: Auth;
+	let signInWithGoogle: ReturnType<typeof createTestAuth>['signInWithGoogle'];
+	let sessionHeaders: ReturnType<typeof createTestAuth>['sessionHeaders'];
 	let invites: InviteService;
 	let reset: () => Promise<void>;
 	let close: () => Promise<void>;
@@ -20,16 +20,9 @@ describe('invite-only Google sign-in', () => {
 	beforeAll(async () => {
 		({ db, reset, close } = await openTestDb());
 		invites = createInviteService(createInviteStore(db));
-		auth = createAuth(
-			db,
-			{
-				secret: 'test-secret-that-is-at-least-32-characters',
-				baseURL: 'http://localhost:5173',
-				googleClientId: 'test-client-id',
-				googleClientSecret: 'test-client-secret'
-			},
-			invites
-		);
+		({ auth, signInWithGoogle, sessionHeaders } = createTestAuth(db, invites, {
+			transaction: false
+		}));
 	});
 
 	afterEach(async () => {
@@ -39,24 +32,6 @@ describe('invite-only Google sign-in', () => {
 	afterAll(async () => {
 		await close();
 	});
-
-	async function signInWithGoogle(
-		email: string,
-		options: { sub?: string; verified?: boolean } = {}
-	) {
-		const context = await auth.$context;
-		const sub = options.sub ?? `google-${email.toLowerCase()}`;
-		return handleOAuthUserInfo({ context } as unknown as Context, {
-			userInfo: {
-				id: sub,
-				email,
-				name: 'Test Person',
-				emailVerified: options.verified ?? true,
-				image: null
-			},
-			account: { providerId: 'google', accountId: sub }
-		});
-	}
 
 	async function seedWorkshop(name = 'Acme Panels') {
 		return one(await db.insert(s.workshops).values({ name }).returning());
@@ -177,7 +152,7 @@ describe('invite-only Google sign-in', () => {
 		]);
 	});
 
-	it('refuses a session to a removed user with no memberships or pending invites', async () => {
+	it('refuses a session to a removed user and drops the old one', async () => {
 		const workshop = await seedWorkshop();
 		await invites.invite({
 			workshopId: workshop.id,
@@ -186,26 +161,28 @@ describe('invite-only Google sign-in', () => {
 		});
 		const first = await signInWithGoogle('removed@example.com');
 		expect(first.error).toBeNull();
-		await db.delete(s.memberships);
-		await db.delete(s.sessions);
+		const user = one(await db.select().from(s.users));
 
+		await invites.removeMember(workshop.id, user.id);
+		expect(await db.select().from(s.sessions)).toStrictEqual([]);
 		const again = await signInWithGoogle('removed@example.com');
 
-		expect(again.error).toBe('unable to create session');
+		expect(again.error).toBe('unable to link account');
 		expect(again.data).toBeNull();
 		expect(await db.select().from(s.sessions)).toStrictEqual([]);
+		expect(await db.select().from(s.accounts)).toStrictEqual([]);
 		expect(await db.select().from(s.users)).toHaveLength(1);
 	});
 
-	it('lets a removed user back in after a new invite', async () => {
+	it('lets a removed user back in after a new invite and keeps the same user row', async () => {
 		const workshop = await seedWorkshop();
 		await invites.invite({
 			workshopId: workshop.id,
 			email: 'back@example.com',
 			role: 'reviewer'
 		});
-		await signInWithGoogle('back@example.com');
-		await db.delete(s.memberships);
+		const first = await signInWithGoogle('back@example.com');
+		await invites.removeMember(workshop.id, one(await db.select().from(s.users)).id);
 		await invites.invite({
 			workshopId: workshop.id,
 			email: 'back@example.com',
@@ -215,9 +192,125 @@ describe('invite-only Google sign-in', () => {
 		const again = await signInWithGoogle('back@example.com');
 
 		expect(again.error).toBeNull();
+		expect(again.data?.user.id).toBe(first.data?.user.id);
+		expect(await db.select().from(s.users)).toHaveLength(1);
+		expect(await db.select().from(s.accounts)).toHaveLength(1);
 		expect(await db.select({ role: s.memberships.role }).from(s.memberships)).toStrictEqual([
 			{ role: 'approver' }
 		]);
+	});
+
+	it('refuses an uninvited email that matches a user with no memberships and no account', async () => {
+		await db
+			.insert(s.users)
+			.values({ email: 'idle@example.com', name: 'Idle', emailVerified: true });
+
+		const result = await signInWithGoogle('idle@example.com');
+
+		expect(result.data).toBeNull();
+		expect(await db.select().from(s.accounts)).toStrictEqual([]);
+		expect(await db.select().from(s.sessions)).toStrictEqual([]);
+	});
+
+	it('gives an unverified email that matches an existing user no link and no session', async () => {
+		const workshop = await seedWorkshop();
+		const user = one(
+			await db
+				.insert(s.users)
+				.values({ email: 'known@example.com', name: 'Known', emailVerified: true })
+				.returning()
+		);
+		await db
+			.insert(s.memberships)
+			.values({ userId: user.id, workshopId: workshop.id, role: 'reviewer' });
+
+		const result = await signInWithGoogle('known@example.com', { verified: false });
+
+		expect(result.data).toBeNull();
+		expect(await db.select().from(s.accounts)).toStrictEqual([]);
+		expect(await db.select().from(s.sessions)).toStrictEqual([]);
+	});
+
+	it('leaves no usable session once membership is removed without deleting sessions', async () => {
+		const workshop = await seedWorkshop();
+		await invites.invite({ workshopId: workshop.id, email: 'gone@example.com', role: 'reviewer' });
+		const result = await signInWithGoogle('gone@example.com');
+		const token = result.data?.session.token ?? '';
+		const user = one(await db.select().from(s.users));
+		await db.delete(s.memberships);
+
+		const found = await auth.api.getSession({ headers: await sessionHeaders(token) });
+
+		expect(found).not.toBeNull();
+		expect(await invites.hasAccess(user.id)).toBe(false);
+		await invites.revokeSessions(user.id);
+		expect(await auth.api.getSession({ headers: await sessionHeaders(token) })).toBeNull();
+		expect(await db.select().from(s.sessions)).toStrictEqual([]);
+	});
+
+	it('refuses a second Google account for a user that already has one', async () => {
+		const workshop = await seedWorkshop();
+		await invites.invite({ workshopId: workshop.id, email: 'bound@example.com', role: 'reviewer' });
+		await signInWithGoogle('bound@example.com', { sub: 'sub-a' });
+
+		const result = await signInWithGoogle('bound@example.com', { sub: 'sub-b' });
+
+		expect(result.data).toBeNull();
+		expect(result.error).toBe('unable to link account');
+		expect(await db.select().from(s.accounts)).toHaveLength(1);
+		expect(await db.select().from(s.sessions)).toHaveLength(1);
+	});
+
+	it('binds a legacy user without an account once, then refuses a second sub', async () => {
+		const workshop = await seedWorkshop();
+		const user = one(
+			await db
+				.insert(s.users)
+				.values({ email: 'legacy@example.com', name: 'Legacy', emailVerified: true })
+				.returning()
+		);
+		await db
+			.insert(s.memberships)
+			.values({ userId: user.id, workshopId: workshop.id, role: 'reviewer' });
+
+		const first = await signInWithGoogle('legacy@example.com', { sub: 'sub-a' });
+		const second = await signInWithGoogle('legacy@example.com', { sub: 'sub-b' });
+
+		expect(first.error).toBeNull();
+		expect(first.data?.user.id).toBe(user.id);
+		expect(second.data).toBeNull();
+		expect(second.error).toBe('unable to link account');
+		expect(await db.select().from(s.accounts)).toHaveLength(1);
+		expect(await db.select().from(s.sessions)).toHaveLength(1);
+	});
+
+	it('never syncs the stored email from Google and releases the sub on removal', async () => {
+		const workshop = await seedWorkshop();
+		await invites.invite({ workshopId: workshop.id, email: 'old@example.com', role: 'reviewer' });
+		const first = await signInWithGoogle('old@example.com', { sub: 'sub-a' });
+		const oldUser = one(await db.select().from(s.users));
+
+		const changed = await signInWithGoogle('changed@example.com', { sub: 'sub-a' });
+
+		expect(changed.error).toBeNull();
+		expect(changed.data?.user.id).toBe(first.data?.user.id);
+		expect(one(await db.select().from(s.users)).email).toBe('old@example.com');
+
+		await invites.removeMember(workshop.id, oldUser.id);
+		const refused = await signInWithGoogle('changed@example.com', { sub: 'sub-a' });
+		expect(refused.data).toBeNull();
+
+		await invites.invite({
+			workshopId: workshop.id,
+			email: 'changed@example.com',
+			role: 'reviewer'
+		});
+		const fresh = await signInWithGoogle('changed@example.com', { sub: 'sub-a' });
+
+		expect(fresh.error).toBeNull();
+		expect(fresh.data?.user.id).not.toBe(oldUser.id);
+		const emails = (await db.select({ email: s.users.email }).from(s.users)).map((u) => u.email);
+		expect(emails.toSorted()).toStrictEqual(['changed@example.com', 'old@example.com']);
 	});
 
 	it('accepts an invite to another workshop the next time an existing user signs in', async () => {

@@ -39,12 +39,14 @@ describe('/sign-in load', () => {
 		expect(loadWith('/sign-in')).toStrictEqual({ problem: null });
 	});
 
-	it.each(['unable_to_create_user', 'unable_to_create_session'])(
-		'says the account has no access for %s',
-		(code) => {
-			expect(loadWith(`/sign-in?error=${code}`)).toStrictEqual({ problem: 'no-access' });
-		}
-	);
+	it.each([
+		'unable_to_create_user',
+		'unable_to_create_session',
+		'unable_to_link_account',
+		'account_not_linked'
+	])('says the account has no access for %s', (code) => {
+		expect(loadWith(`/sign-in?error=${code}`)).toStrictEqual({ problem: 'no-access' });
+	});
 
 	it.each(['access_denied', 'state_mismatch', 'please_restart_the_process'])(
 		'asks the person to try again for %s',

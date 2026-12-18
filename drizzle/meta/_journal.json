@@ -36,6 +36,13 @@
       "when": 1797549853972,
       "tag": "0004_pending_invites_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797578770965,
+      "tag": "0005_auth_backfill",
+      "breakpoints": true
     }
   ]
 }

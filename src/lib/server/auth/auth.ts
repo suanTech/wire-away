@@ -15,18 +15,22 @@ export function createAuth(
 	db: Db,
 	config: AuthConfig,
 	invites: InviteService,
-	plugins: BetterAuthPlugin[] = []
+	extras: { plugins?: BetterAuthPlugin[]; transaction?: boolean } = {}
 ) {
 	return betterAuth({
 		secret: config.secret,
 		baseURL: config.baseURL,
 		database: drizzleAdapter(db, {
 			provider: 'pg',
+			transaction: extras.transaction ?? true,
 			schema: { users, sessions, accounts, verifications }
 		}),
 		user: { modelName: 'users' },
 		session: { modelName: 'sessions' },
-		account: { modelName: 'accounts' },
+		account: {
+			modelName: 'accounts',
+			accountLinking: { trustedProviders: [] }
+		},
 		verification: { modelName: 'verifications' },
 		advanced: { database: { generateId: 'uuid' } },
 		onAPIError: { errorURL: new URL('/sign-in', config.baseURL).href },
@@ -41,22 +45,24 @@ export function createAuth(
 		databaseHooks: {
 			user: {
 				create: {
-					before: (user) => invites.mayCreateUser(user),
-					after: async (user) => {
-						await invites.acceptOnSignIn(user.id);
-					}
+					before: (user) => invites.mayCreateUser(user)
+				}
+			},
+			account: {
+				create: {
+					before: async (account) => invites.mayBindAccount(account.userId)
 				}
 			},
 			session: {
 				create: {
-					before: (session) => invites.mayHoldSession(session.userId),
+					before: (session) => invites.hasAccess(session.userId),
 					after: async (session) => {
 						await invites.acceptOnSignIn(session.userId);
 					}
 				}
 			}
 		},
-		plugins
+		plugins: extras.plugins ?? []
 	});
 }
 

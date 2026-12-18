@@ -9,8 +9,9 @@ import globals from 'globals';
 import ts from 'typescript-eslint';
 import { boundaries } from './eslint/boundaries.ts';
 import noComments from './eslint/rules/no-comments.ts';
+import noDynamicImport from './eslint/rules/no-dynamic-import.ts';
 
-const local = { rules: { 'no-comments': noComments } };
+const local = { rules: { 'no-comments': noComments, 'no-dynamic-import': noDynamicImport } };
 
 const testFiles = ['**/*.{spec,test}.{js,ts}'];
 const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
@@ -18,16 +19,7 @@ const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
 	{
-		ignores: [
-			'scripts/*',
-			'!scripts/ci/',
-			'!scripts/invite.ts',
-			'!scripts/workshop-create.ts',
-			'docs/**',
-			'prototype/**',
-			'tmp/**',
-			'drizzle/**'
-		]
+		ignores: ['docs/**', 'prototype/**', 'tmp/**', 'drizzle/**']
 	},
 	js.configs.recommended,
 	ts.configs.strictTypeChecked,
@@ -57,6 +49,12 @@ export default defineConfig(
 		files: ['**/*.{js,mjs,cjs,ts,mts,cts,svelte}'],
 		plugins: { local },
 		rules: { 'local/no-comments': 'error' }
+	},
+	{
+		files: ['src/**/*.{ts,js,svelte}', 'scripts/**/*.{ts,js,mjs,cjs}'],
+		ignores: testFiles,
+		plugins: { local },
+		rules: { 'local/no-dynamic-import': 'error' }
 	},
 	comments.recommended,
 	{
@@ -113,6 +111,30 @@ export default defineConfig(
 	},
 	...boundaries,
 	{
+		files: ['scripts/test-extraction.mjs'],
+		extends: [ts.configs.disableTypeChecked],
+		languageOptions: { parserOptions: { projectService: false } },
+		rules: Object.fromEntries(
+			[
+				'local/no-comments',
+				'curly',
+				'eqeqeq',
+				'no-console',
+				'no-else-return',
+				'object-shorthand',
+				'prefer-template',
+				'no-nested-ternary',
+				'max-lines-per-function',
+				'max-depth',
+				'max-params',
+				'complexity',
+				'max-lines',
+				'no-restricted-syntax',
+				'preserve-caught-error'
+			].map((rule) => [rule, 'off'])
+		)
+	},
+	{
 		files: ['**/*.svelte'],
 		rules: {
 			'svelte/no-at-html-tags': 'error',
@@ -122,7 +144,7 @@ export default defineConfig(
 		}
 	},
 	{
-		files: ['drizzle.config.ts', 'scripts/**', 'src/env.ts'],
+		files: ['drizzle.config.ts', 'vite.config.ts', 'scripts/**', 'src/env.ts'],
 		rules: { 'no-restricted-syntax': 'off' }
 	},
 	{
@@ -145,6 +167,36 @@ export default defineConfig(
 			'vitest/prefer-strict-equal': 'error',
 			'max-lines-per-function': 'off',
 			'max-lines': 'off'
+		}
+	},
+	{
+		files: ['src/lib/server/auth/auth.ts'],
+		rules: {
+			'no-restricted-syntax': [
+				'error',
+				{
+					selector:
+						'Property[key.name=/^(allowDifferentEmails|updateUserInfoOnLink|overrideUserInfoOnSignIn)$/]',
+					message: 'These options let a sign-in change which user a Google account belongs to.'
+				},
+				{
+					selector: "Property[key.name='trustedProviders'] > ArrayExpression[elements.length>0]",
+					message: 'No provider may link to an existing user implicitly.'
+				}
+			]
+		}
+	},
+	{
+		files: ['**/*.spec.ts'],
+		rules: {
+			'no-restricted-syntax': [
+				'error',
+				{
+					selector:
+						"CallExpression[callee.property.name='delete']:matches([arguments.0.name='sessions'], [arguments.0.property.name='sessions'])",
+					message: 'Revoke sessions through removeMember or revokeSessions, not by deleting rows.'
+				}
+			]
 		}
 	},
 	{

@@ -5,6 +5,8 @@ import type { Session, User } from 'better-auth';
 export type GuardDeps = {
 	handleAuthRequest: (request: Request) => Promise<Response>;
 	getSession: (headers: Headers) => Promise<{ user: User; session: Session } | null>;
+	hasAccess: (userId: string) => Promise<boolean>;
+	revokeSessions: (userId: string) => Promise<unknown>;
 };
 
 export const signInPath = '/sign-in';
@@ -19,7 +21,11 @@ export function createGuard(deps: GuardDeps): Handle {
 		if (isAuthRequest(event.url.pathname)) {
 			return deps.handleAuthRequest(event.request);
 		}
-		const found = await deps.getSession(event.request.headers);
+		const session = await deps.getSession(event.request.headers);
+		const found = session && (await deps.hasAccess(session.user.id)) ? session : null;
+		if (session && !found) {
+			await deps.revokeSessions(session.user.id);
+		}
 		event.locals.user = found?.user ?? null;
 		event.locals.session = found?.session ?? null;
 		if (!found && event.url.pathname !== signInPath) {

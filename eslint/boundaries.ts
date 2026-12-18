@@ -5,15 +5,25 @@ const testFiles = ['**/*.{spec,test}.{js,ts}'];
 const driver = [
 	'drizzle-orm',
 	'drizzle-orm/*',
+	'drizzle-kit',
+	'drizzle-kit/*',
 	'postgres',
 	'postgres/*',
+	'postgres-js',
+	'pg',
+	'pg/*',
+	'pg-*',
+	'@neondatabase/*',
 	'@electric-sql/pglite',
 	'@electric-sql/pglite/*'
 ];
-const dbLayer = ['**/db/*', '$lib/server/db'];
-const stores = ['**/store', '**/store.ts'];
+const dbLayer = ['**/db/*', '$lib/server/db/*', String.raw`\#lib/server/db/*`];
+const stores = ['**/store', '**/store.ts', '**/store.js'];
+const wiring = ['**/index', '**/index.ts', '**/index.js', '#lib/server/*'];
+const sourceFiles = ['src/**/*.{ts,js,svelte}', 'eslint/**/*.ts', 'scripts/ci/**/*.{ts,js}'];
+const scriptFiles = ['scripts/**/*.{ts,js,mjs,cjs}'];
 
-type Ban = { group: string[]; message: string; allowTypeImports?: boolean };
+type Ban = { group?: string[]; regex?: string; message: string; allowTypeImports?: boolean };
 
 const banDriver: Ban = {
 	group: driver,
@@ -21,7 +31,15 @@ const banDriver: Ban = {
 };
 
 function banDb(allowed: string[], message: string): Ban {
-	return { group: [...dbLayer, ...allowed.map((file) => `!**/db/${file}`)], message };
+	const exceptions = allowed.flatMap((file) => {
+		const stem = file.replace(/\.ts$/, '');
+		return [`!**/db/${stem}.ts`, `!**/db/${stem}.js`];
+	});
+	return { group: [...dbLayer, ...exceptions], message };
+}
+
+function banDbDirectory(message: string): Ban {
+	return { regex: '(^|/)db$', message };
 }
 
 const banStores: Ban = {
@@ -41,33 +59,45 @@ function block(files: string[], bans: Ban[], ignores: string[] = []): Linter.Con
 
 const layered = [
 	'src/lib/server/db/**',
-	'src/lib/server/**/store.ts',
-	'src/lib/server/**/service.ts',
-	'src/lib/server/*/index.ts',
-	'src/lib/server/auth/auth.ts'
+	'src/lib/server/**/store.{ts,js}',
+	'src/lib/server/**/service.{ts,js}',
+	'src/lib/server/*/index.{ts,js}',
+	'src/lib/server/auth/auth.{ts,js}'
 ];
+
+const banWiring: Ban = {
+	group: wiring,
+	message: "Services take dependencies as arguments; don't import wiring."
+};
 
 export const boundaries: Linter.Config[] = [
 	block(
-		['src/**/*.{ts,svelte}', 'eslint/**/*.ts', 'scripts/ci/**/*.ts'],
-		[banDriver, banDb([], 'Go through a service, not the database layer.'), banStores],
+		[...sourceFiles, ...scriptFiles],
+		[
+			banDriver,
+			banDb([], 'Go through a service, not the database layer.'),
+			banDbDirectory('Go through a service, not the database layer.'),
+			banStores
+		],
 		layered
 	),
 	block(
-		['src/lib/server/**/service.ts'],
+		['src/lib/server/**/service.{ts,js}'],
 		[
 			banDriver,
+			banWiring,
 			banDb([], 'Services hold rules only. Put queries in the store.'),
+			banDbDirectory('Services hold rules only. Put queries in the store.'),
 			{ ...banStores, allowTypeImports: true }
 		]
 	),
 	block(
-		['src/lib/server/*/index.ts'],
+		['src/lib/server/*/index.{ts,js}'],
 		[banDriver, banDb(['index.ts'], 'Wiring may only take the database from getDb().')],
 		['src/lib/server/db/**']
 	),
 	block(
-		['src/lib/server/auth/auth.ts'],
+		['src/lib/server/auth/auth.{ts,js}'],
 		[
 			banDriver,
 			banDb(
@@ -78,7 +108,7 @@ export const boundaries: Linter.Config[] = [
 		]
 	),
 	block(
-		['scripts/*.ts'],
+		['scripts/*.{ts,js,mjs,cjs}'],
 		[banDriver, banDb(['client.ts'], 'Scripts may only open a client with createDb().')]
 	)
 ];

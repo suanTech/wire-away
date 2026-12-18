@@ -30,19 +30,22 @@ function readConfig(): AuthConfig {
 
 let current: Auth | undefined;
 
+function getInvites() {
+	return createInviteService(createInviteStore(getDb()));
+}
+
 export function getAuth() {
-	if (!current) {
-		const db = getDb();
-		current = createAuth(db, readConfig(), createInviteService(createInviteStore(db)), [
-			sveltekitCookies(getRequestEvent)
-		]);
-	}
+	current ??= createAuth(getDb(), readConfig(), getInvites(), {
+		plugins: [sveltekitCookies(getRequestEvent)]
+	});
 	return current;
 }
 
 export const guard = createGuard({
 	handleAuthRequest: (request) => getAuth().handler(request),
-	getSession: (headers) => getAuth().api.getSession({ headers })
+	getSession: (headers) => getAuth().api.getSession({ headers }),
+	hasAccess: (userId) => getInvites().hasAccess(userId),
+	revokeSessions: (userId) => getInvites().revokeSessions(userId)
 });
 
 export { signInPath } from './guard';

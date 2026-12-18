@@ -2,7 +2,12 @@ import { redirect } from '@sveltejs/kit';
 import { getAuth } from '#lib/server/auth/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-const refusedCodes = new Set(['unable_to_create_user', 'unable_to_create_session']);
+const refusedCodes = new Set([
+	'unable_to_create_user',
+	'unable_to_create_session',
+	'unable_to_link_account',
+	'account_not_linked'
+]);
 
 export const load: PageServerLoad = ({ locals, url }) => {
 	if (locals.user) {

@@ -26,6 +26,7 @@
 		"db:migrate": "node --env-file-if-exists=.env node_modules/drizzle-kit/bin.cjs migrate",
 		"db:up": "docker compose up -d --wait",
 		"invite": "node --env-file-if-exists=.env scripts/invite.ts",
+		"member:remove": "node --env-file-if-exists=.env scripts/member-remove.ts",
 		"workshop:create": "node --env-file-if-exists=.env scripts/workshop-create.ts",
 		"db:down": "docker compose down"
 	},
