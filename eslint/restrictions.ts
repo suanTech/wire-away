@@ -54,10 +54,18 @@ const parseForms: Restriction = {
 	message: 'Read form posts with parseForm(request, schema) so Zod runs first.'
 };
 
-const noCsrfOverride: Restriction = {
-	selector: 'Property[key.name=/^(csrf|checkOrigin|trustedOrigins)$/]',
+const csrfNames = '/^(csrf|checkOrigin|trustedOrigins)$/';
+
+const noCsrfOverride: Restriction[] = [
+	`Property[key.name=${csrfNames}]`,
+	`Property[key.value=${csrfNames}]`,
+	'Property[computed=true]',
+	`MemberExpression[property.name=${csrfNames}]`,
+	`MemberExpression[property.value=${csrfNames}]`
+].map((selector) => ({
+	selector,
 	message: "Keep SvelteKit's Origin check on. Do not override csrf."
-};
+}));
 
 const noStyleProps: Restriction = {
 	selector:
@@ -103,6 +111,6 @@ export const restrictions: Linter.Config[] = [
 	),
 	only(['src/lib/ui/**/*.{ts,svelte}'], [processEnv, ...handMadeActor, noStyleProps]),
 	only(['src/lib/server/mail/**/*.ts'], [processEnv, ...handMadeActor, ...htmlThroughTag]),
-	only(['vite.config.ts', 'svelte.config.{js,ts}'], [noCsrfOverride]),
+	only(['vite.config.ts', 'svelte.config.{js,ts}'], noCsrfOverride),
 	consoleAllowed
 ];
