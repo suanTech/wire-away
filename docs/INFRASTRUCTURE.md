@@ -74,7 +74,7 @@ Then run `pnpm db:migrate` and create the workshop with its first approver: `pnp
 
 ### Email setup (Resend)
 
-Invites are emailed through [Resend](https://resend.com), approved for the pilot. This differs from the data-residency plan; see `docs/TODO.md`.
+Invites are emailed through [Resend](https://resend.com), approved for the pilot. This differs from the data-residency plan (data hosted in Australia), so moving email to SES Sydney is a follow-up.
 
 1. Add and verify the sending domain in Resend.
 2. Add the DKIM records, an SPF record and the MX records Resend gives you, plus a DMARC record starting at `p=none`.
