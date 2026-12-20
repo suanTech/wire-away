@@ -15,7 +15,7 @@ import { one, openTestDb } from '#lib/server/db/test-db.ts';
 import { seedInvite } from '#lib/server/db/test-seed.ts';
 import { MailError } from '#lib/server/mail/port.ts';
 import { createResendMailer } from '#lib/server/mail/resend.ts';
-import { createInviteService, type InviteService } from './service.ts';
+import { createInviteService, type InviteService, type MemberError } from './service.ts';
 import { createInviteStore } from './store.ts';
 import { testDeps } from './test-deps.ts';
 
@@ -519,6 +519,31 @@ describe('invite service', () => {
 
 				expect(await pendingEmails()).toStrictEqual(['pending@example.com']);
 				expect(t.send).not.toHaveBeenCalled();
+			});
+
+			it('gives the same generic refusal whether the address is elsewhere or nowhere in particular', async () => {
+				const mine = await seedWorkshop('Mine');
+				const other = await seedWorkshop('Secret Workshop');
+				const boss = await seedMember('boss@example.com', mine.id, 'approver');
+				await seedMember('away@example.com', other.id, 'reviewer');
+				await seedInvite(db, {
+					workshopId: other.id,
+					email: 'pending@example.com',
+					role: 'reviewer'
+				});
+				const refusal = async (email: string) => {
+					const failure = await invites
+						.invite(boss.actor, { email, role: 'reviewer' })
+						.catch((error: unknown) => error);
+					return (failure as MemberError).message;
+				};
+
+				const member = await refusal('away@example.com');
+				const pending = await refusal('pending@example.com');
+
+				expect(member).toBe("This address can't be invited. Ask them to contact support.");
+				expect(pending).toBe(member);
+				expect(`${member}${pending}`).not.toMatch(/away@|pending@|Secret|another workshop/);
 			});
 
 			it('refuses someone who is already a member of the workshop', async () => {

@@ -74,12 +74,19 @@ async function resolveMembership(
 	return only;
 }
 
-async function refuseUnlessFree(tx: InviteQueries, workshopId: string, email: string) {
+const unavailableAddress = "This address can't be invited. Ask them to contact support.";
+
+async function refuseUnlessFree(
+	tx: InviteQueries,
+	workshopId: string,
+	email: string,
+	elsewhereMessage: string
+) {
 	if (await tx.isMemberByEmail(workshopId, email)) {
 		throw new MemberError('conflict', `${email} is already a member of this workshop`);
 	}
 	if (await tx.belongsElsewhere(workshopId, email)) {
-		throw new MemberError('conflict', `${email} belongs to another workshop`);
+		throw new MemberError('conflict', elsewhereMessage);
 	}
 }
 
@@ -135,7 +142,7 @@ function createInvite(store: InviteStore, deps: InviteDeps) {
 			if (role !== 'approver') {
 				throw new MemberError('forbidden', 'Only approvers can invite people');
 			}
-			await refuseUnlessFree(tx, workshopId, email);
+			await refuseUnlessFree(tx, workshopId, email, unavailableAddress);
 			const recorded = await recordInvite(tx, { workshopId, email, role: input.role });
 			const names = await tx.findNames(workshopId, actor.userId);
 			return { ...recorded, workshopName: names.workshopName, inviterName: names.userName };
@@ -198,7 +205,7 @@ function createBootstrap(store: InviteStore, deps: InviteDeps) {
 			if (await tx.hasApproverOrAcceptedApproverInvite(workshop.id)) {
 				throw new MemberError('conflict', 'This workshop already has an approver');
 			}
-			await refuseUnlessFree(tx, workshop.id, email);
+			await refuseUnlessFree(tx, workshop.id, email, `${email} belongs to another workshop`);
 			const recorded = await recordInvite(tx, { workshopId: workshop.id, email, role: 'approver' });
 			return { ...recorded, workshopName: workshop.name, inviterName: undefined };
 		});
