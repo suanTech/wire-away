@@ -31,3 +31,6 @@ vite.config.ts.timestamp-*
 # Stryker
 /.stryker-cache/
 /reports/
+
+# Planning docs stay local
+docs/plans/
