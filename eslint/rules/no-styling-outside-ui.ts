@@ -5,12 +5,19 @@ const messages = {
 	block: 'Styling lives in src/lib/ui. Put <style> blocks in a ui component.',
 	stylesheet: 'Styling lives in src/lib/ui. Load stylesheets from a ui component.',
 	spread: 'Spreading onto a plain HTML element can smuggle in class or style.',
-	access: 'Styling lives in src/lib/ui. Do not touch .style, .className or .classList.'
+	access:
+		'Styling lives in src/lib/ui. Do not touch .style, .className, .classList or style sheets.'
 };
 
 const stylesheetImport = /\.(?:css|scss|sass|less|pcss)(?:[?#].*)?$|[?&]inline(?:&|$)/;
 const stylesheetPackage = /^@fontsource(?:-variable)?\//;
-const styleMembers = new Set(['style', 'className', 'classList']);
+const styleMembers = new Set([
+	'style',
+	'className',
+	'classList',
+	'adoptedStyleSheets',
+	'attributeStyleMap'
+]);
 
 type Loose = {
 	type: string;
@@ -34,25 +41,97 @@ function isStylesheetSource(value: unknown) {
 	);
 }
 
-function staticText(node: Loose) {
-	if (!Array.isArray(node.value)) {
-		return '';
-	}
-	return (node.value as { type: string; value?: string }[])
-		.map((part) => (part.type === 'SvelteLiteral' ? (part.value ?? '') : ''))
-		.join('');
+function attributeName(node: Loose) {
+	return node.key?.name?.toLowerCase();
 }
 
-function isStylesheetLink(element: Loose) {
-	if (typeof element.name !== 'object' || element.name.name !== 'link') {
+function isLiteral(node: Loose) {
+	return (
+		node.type === 'SvelteAttribute' &&
+		Array.isArray(node.value) &&
+		(node.value as { type: string }[]).every((part) => part.type === 'SvelteLiteral')
+	);
+}
+
+function staticText(node: Loose) {
+	return (node.value as { value?: string }[]).map((part) => part.value ?? '').join('');
+}
+
+function isUnsafeLink(element: Loose) {
+	if (typeof element.name !== 'object' || element.name.name?.toLowerCase() !== 'link') {
 		return false;
 	}
-	return (element.startTag?.attributes ?? []).some(
-		(attribute) =>
-			attribute.type === 'SvelteAttribute' &&
-			attribute.key?.name === 'rel' &&
+	const attributes = element.startTag?.attributes ?? [];
+	return attributes.some((attribute) => {
+		if (attribute.type === 'SvelteSpreadAttribute') {
+			return true;
+		}
+		if (attributeName(attribute) !== 'rel') {
+			return false;
+		}
+		return (
+			!isLiteral(attribute) ||
 			staticText(attribute).toLowerCase().split(/\s+/).includes('stylesheet')
-	);
+		);
+	});
+}
+
+function isSvelteElement(element: Loose | undefined) {
+	return typeof element?.name === 'object' && element.name.name === 'svelte:element';
+}
+
+type Call = {
+	callee: { type: string; property?: Member['property'] };
+	arguments: { type: string; value?: unknown }[];
+};
+
+function setsStyleAttribute(node: Call) {
+	const { callee } = node;
+	const { property } = callee;
+	if (callee.type !== 'MemberExpression' || property?.type !== 'Identifier') {
+		return false;
+	}
+	const method = property.name;
+	if (method !== 'setAttribute' && method !== 'setAttributeNS') {
+		return false;
+	}
+	const nameArgument = node.arguments[method === 'setAttribute' ? 0 : 1];
+	if (nameArgument?.type !== 'Literal' || typeof nameArgument.value !== 'string') {
+		return true;
+	}
+	return ['class', 'style'].includes(nameArgument.value.toLowerCase());
+}
+
+function keyName(property: Member['property'], computed: boolean) {
+	const named = property.type === 'Identifier' && !computed ? property.name : undefined;
+	const literal =
+		property.type === 'Literal' && typeof property.value === 'string' ? property.value : undefined;
+	return styleMembers.has(named ?? literal ?? '');
+}
+
+function accessVisitors(report: (node: unknown, id: 'access') => void) {
+	return {
+		CallExpression(node: Call) {
+			if (setsStyleAttribute(node)) {
+				report(node, 'access');
+			}
+		},
+		NewExpression(node: { callee: { type: string; name?: string } }) {
+			if (node.callee.type === 'Identifier' && node.callee.name === 'CSSStyleSheet') {
+				report(node, 'access');
+			}
+		},
+		Property(node: { key: Member['property']; computed: boolean; parent?: { type: string } }) {
+			if (node.parent?.type === 'ObjectPattern' && keyName(node.key, node.computed)) {
+				report(node, 'access');
+			}
+		},
+		MemberExpression(node: Member) {
+			if (keyName(node.property, node.computed)) {
+				report(node, 'access');
+			}
+		}
+	};
 }
 
 const rule: Rule.RuleModule = {
@@ -68,7 +147,8 @@ const rule: Rule.RuleModule = {
 		};
 		const visitors = {
 			SvelteAttribute(node: Loose) {
-				if (node.key?.name === 'class' || node.key?.name === 'style') {
+				const name = attributeName(node);
+				if (name === 'class' || name === 'style') {
 					report(node, 'attribute');
 				}
 			},
@@ -84,27 +164,19 @@ const rule: Rule.RuleModule = {
 				report(node, 'block');
 			},
 			SvelteElement(node: Loose) {
-				if (isStylesheetLink(node)) {
+				if (isUnsafeLink(node)) {
 					report(node, 'stylesheet');
 				}
 			},
 			SvelteSpreadAttribute(node: Loose) {
-				if (node.parent?.parent?.kind === 'html') {
+				if (node.parent?.parent?.kind === 'html' || isSvelteElement(node.parent?.parent)) {
 					report(node, 'spread');
 				}
 			},
 			ImportDeclaration: checkSource,
 			ExportAllDeclaration: checkSource,
 			ExportNamedDeclaration: checkSource,
-			MemberExpression(node: Member) {
-				const { property } = node;
-				const named = property.type === 'Identifier' && !node.computed ? property.name : undefined;
-				const literal =
-					property.type === 'Literal' && node.computed ? String(property.value) : undefined;
-				if (styleMembers.has(named ?? literal ?? '')) {
-					report(node, 'access');
-				}
-			}
+			...accessVisitors(report)
 		};
 		return visitors as unknown as Rule.RuleListener;
 	}

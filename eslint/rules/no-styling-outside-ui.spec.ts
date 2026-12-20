@@ -56,6 +56,27 @@ describe('no-styling-outside-ui', () => {
 		['src/routes/+page.ts', "el.classList.add('x');"],
 		['src/routes/+page.ts', "el.className = 'x';"],
 		['src/routes/+page.ts', "el['style'].color = 'red';"],
+		[page, '<div CLASS="x">hi</div>'],
+		[page, '<div Style="color:red">hi</div>'],
+		[
+			page,
+			'<script>let rest = $props();</script><svelte:element this={"div"} {...rest}>a</svelte:element>'
+		],
+		[
+			page,
+			'<script>let rel = "stylesheet";</script><svelte:head><link {rel} href="/x.css" /></svelte:head>'
+		],
+		[page, '<link REL={x} href="/x.css" />'],
+		[page, '<link {...rest} />'],
+		['src/routes/+page.ts', "el.setAttribute('style', 'color:red');"],
+		['src/routes/+page.ts', "el.setAttribute('CLASS', 'x');"],
+		['src/routes/+page.ts', "el.setAttributeNS('http://x', 'style', 'x');"],
+		['src/routes/+page.ts', 'el.setAttribute(name, value);'],
+		['src/routes/+page.ts', 'const { style } = el;'],
+		['src/routes/+page.ts', 'const { style: s } = el;'],
+		['src/routes/+page.ts', 'document.adoptedStyleSheets = [];'],
+		['src/routes/+page.ts', "el.attributeStyleMap.set('color', 'red');"],
+		['src/routes/+page.ts', 'const sheet = new CSSStyleSheet();'],
 		[page, '<script>let a; $effect(() => { a.style.color = "red"; });</script>']
 	])('flags %s: %s', (file, source) => {
 		expect(violations(file, source)).toContain(flagged[0]);
@@ -76,6 +97,9 @@ describe('no-styling-outside-ui', () => {
 		[page, '<Button variant="primary">go</Button>'],
 		[layout, '<svelte:head><link rel="icon" href="/x.svg" /></svelte:head>'],
 		[page, '<Button {...rest}>go</Button>'],
+		[page, '<link rel="preload" as="style" href="/y.css" />'],
+		['src/routes/+page.ts', "el.setAttribute('aria-label', 'x');"],
+		['src/lib/ui/Sheet.svelte', "<script>el.setAttribute('style', 'x');</script>"],
 		[page, '<form method="POST"><Button type="submit">go</Button></form>'],
 		['src/routes/+page.ts', "const style = 'x'; export { style };"]
 	])('allows %s: %s', (file, source) => {
