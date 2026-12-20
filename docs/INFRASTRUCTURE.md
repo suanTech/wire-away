@@ -70,7 +70,18 @@ Done by hand in [Google Cloud Console](https://console.cloud.google.com/) (once 
 4. Add **Authorised redirect URIs**: `<BETTER_AUTH_URL>/api/auth/callback/google` (e.g. `http://localhost:5173/api/auth/callback/google`).
 5. Copy the client ID and secret into `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` locally, or on the server in production. Never commit them.
 
-Then run `pnpm db:migrate`, create the workshop with `pnpm workshop:create "<name>"`, and invite the first person: `pnpm invite "<workshop name or id>" <email> <reviewer|approver>`.
+Then run `pnpm db:migrate` and create the workshop with its first approver: `pnpm workshop:bootstrap "<workshop name or id>" <email>`. Later invites go through the People sheet.
+
+### Email setup (Resend)
+
+Invites are emailed through [Resend](https://resend.com), approved for the pilot. This differs from the data-residency plan; see `docs/TODO.md`.
+
+1. Add and verify the sending domain in Resend.
+2. Add the DKIM records, an SPF record and the MX records Resend gives you, plus a DMARC record starting at `p=none`.
+3. Create a sending-only API key restricted to that domain.
+4. Set `RESEND_API_KEY` and `MAIL_FROM` (for example `Wire Away <invites@your-domain>`) on the server. `MAIL_FROM` is required whenever the key is set.
+5. Turn off click and open tracking for the domain.
+6. Send one invite to `delivered@resend.dev` and check the HTML and text parts, and that DKIM, SPF and DMARC pass.
 
 ## Storage
 
