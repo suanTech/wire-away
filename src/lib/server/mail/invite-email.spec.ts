@@ -13,6 +13,15 @@ function build(overrides: Partial<Parameters<typeof inviteEmail>[0]> = {}) {
 	});
 }
 
+function codes(value: string) {
+	return Array.from(value).map((char) => char.codePointAt(0) ?? 0);
+}
+
+function urlsIn(value: string) {
+	const found = value.match(/(?:[a-z][a-z0-9+.-]*:\/\/|www\.(?!\u200d))[^\s"'<>]*/gi) ?? [];
+	return [...new Set(found)];
+}
+
 function hrefs(body: string) {
 	return [...body.matchAll(/href="([^"]*)"/g)].map((match) => match[1]);
 }
@@ -31,10 +40,23 @@ describe('inviteEmail', () => {
 		const mail = build();
 
 		expect(hrefs(mail.html)).toStrictEqual([signInUrl]);
-		expect(mail.text).toContain(signInUrl);
-		expect(mail.html).not.toMatch(/token/i);
+		expect(urlsIn(mail.html)).toStrictEqual([signInUrl]);
+		expect(urlsIn(mail.text)).toStrictEqual([signInUrl]);
+		expect(mail.html).not.toMatch(/token|href="[^"]*[?#]/i);
 		expect(mail.text).not.toMatch(/token/i);
-		expect(signInUrl).not.toMatch(/[?#]/);
+	});
+
+	it('makes URL-like names inert so the sign-in URL is the only link', () => {
+		const mail = build({
+			inviterName: 'Eve http://evil.example/login',
+			workshopName: 'Visit www.evil.example or ftp://x.example'
+		});
+
+		expect(urlsIn(mail.html)).toStrictEqual([signInUrl]);
+		expect(urlsIn(mail.text)).toStrictEqual([signInUrl]);
+		expect(urlsIn(mail.subject)).toStrictEqual([]);
+		expect(hrefs(mail.html)).toStrictEqual([signInUrl]);
+		expect(mail.text).toContain('evil.example/login');
 	});
 
 	it('escapes names in the HTML part and keeps them raw in the text part', () => {
@@ -58,19 +80,44 @@ describe('inviteEmail', () => {
 			workshopName: 'W'
 		});
 
-		const controls = Array.from(mail.subject).filter((char) => {
-			const code = char.charCodeAt(0);
-			return code < 32 || code === 127;
-		});
-
-		expect(controls).toStrictEqual([]);
+		expect(codes(mail.subject).filter((code) => code < 32 || code === 127)).toStrictEqual([]);
 		expect(mail.subject).toBe('EveBcc: boss@example.com invited you to W on Wire Away');
 	});
 
-	it('caps the subject at 150 characters', () => {
-		const mail = build({ workshopName: 'x'.repeat(400) });
+	it.each([
+		['C1 controls', '\u0080\u0085\u009f'],
+		['line and paragraph separators', '\u2028\u2029'],
+		['bidi embeddings and overrides', '\u202a\u202b\u202c\u202d\u202e'],
+		['bidi isolates', '\u2066\u2067\u2068\u2069'],
+		['direction marks', '\u200e\u200f\u061c']
+	])('strips %s from names, subject and both parts', (_label, junk) => {
+		const mail = build({ inviterName: `A${junk}B`, workshopName: `C${junk}D` });
 
-		expect(mail.subject).toHaveLength(150);
+		expect(mail.subject).toBe('AB invited you to CD on Wire Away');
+		expect(mail.text).toContain('AB invited you to CD on Wire Away.');
+		expect(mail.html).toContain('<b>AB</b>');
+		expect(mail.html).toContain('<b>CD</b>');
+	});
+
+	it('caps each name at 80 code points', () => {
+		const mail = build({ inviterName: 'i'.repeat(300), workshopName: 'w'.repeat(300) });
+
+		expect(mail.text).toContain(`${'i'.repeat(80)} invited you to ${'w'.repeat(80)} on Wire Away.`);
+		expect(mail.text).not.toContain('i'.repeat(81));
+		expect(mail.html).toContain(`<b>${'w'.repeat(80)}</b>`);
+		expect(mail.html).not.toContain('w'.repeat(81));
+	});
+
+	it('caps the subject at 150 code points without splitting a surrogate pair', () => {
+		const mail = build({
+			inviterName: '\u{1f600}'.repeat(80),
+			workshopName: '\u{1f680}'.repeat(80)
+		});
+
+		const characters = Array.from(mail.subject);
+		expect(characters).toHaveLength(150);
+		expect(mail.subject.isWellFormed()).toBe(true);
+		expect(characters.at(-1)).toBe('\u{1f680}');
 	});
 
 	it('addresses the stored recipient only', () => {
