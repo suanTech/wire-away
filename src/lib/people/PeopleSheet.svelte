@@ -1,0 +1,97 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '$app/forms';
+	import type { ResolvedPathname } from '$app/types';
+	import Button from '#lib/ui/Button.svelte';
+	import Field from '#lib/ui/Field.svelte';
+	import MemberRow from '#lib/ui/MemberRow.svelte';
+	import Notice from '#lib/ui/Notice.svelte';
+	import Pill from '#lib/ui/Pill.svelte';
+	import Select from '#lib/ui/Select.svelte';
+	import Sheet from '#lib/ui/Sheet.svelte';
+	import Stack from '#lib/ui/Stack.svelte';
+	import Text from '#lib/ui/Text.svelte';
+	import { inviteOutcome, readInviteForm } from './invite-form.ts';
+	import type { People } from './types.ts';
+
+	type Props = { people: People | null; form: unknown; closeHref: ResolvedPathname };
+
+	let { people, form, closeHref }: Props = $props();
+
+	const result = $derived(readInviteForm(form));
+	const outcome = $derived(inviteOutcome(result));
+
+	const roles = [
+		{ value: 'reviewer', label: 'Reviewer' },
+		{ value: 'approver', label: 'Approver' }
+	];
+
+	const keepFieldsOnFailure: SubmitFunction =
+		() =>
+		async ({ result: submitted, update }) => {
+			const failed =
+				submitted.type === 'success' && readInviteForm(submitted.data).email === 'failed';
+			await update({ reset: !failed });
+		};
+</script>
+
+<Sheet
+	kicker={people?.state === 'ready' ? people.workshopName : 'Your workshop'}
+	title="People"
+	{closeHref}
+>
+	<Stack gap="m">
+		{#if people?.state === 'ready'}
+			<Text tone="muted" size="m">
+				Reviewers check parts and send lists for approval. Approvers can also approve and invite
+				people. A workshop can have more than one approver.
+			</Text>
+			<div>
+				{#each people.members as member (member.email)}
+					<MemberRow name={member.name} email={member.email} role={member.role} />
+				{/each}
+			</div>
+			{#if people.role === 'approver'}
+				<Stack gap="xs">
+					<Text tone="muted" size="xs" mono>Waiting to join ({people.pending.length})</Text>
+					{#each people.pending as invite (invite.email)}
+						<Stack gap="xs">
+							<Text size="m">{invite.email}</Text>
+							<Pill tone="quiet">{invite.role === 'approver' ? 'Approver' : 'Reviewer'}</Pill>
+							<Text tone="muted" size="xs" mono>Invited {invite.invited}</Text>
+						</Stack>
+					{/each}
+				</Stack>
+				<form method="POST" action="/?sheet=people&/invite" use:enhance={keepFieldsOnFailure}>
+					<Stack gap="m">
+						<Text tone="muted" size="xs" mono>Invite someone</Text>
+						<Field
+							name="email"
+							label="Email"
+							type="email"
+							autocomplete="off"
+							required
+							value={result.values?.['email'] ?? ''}
+							error={result.errors?.['email']}
+						/>
+						<Select
+							name="role"
+							label="Role"
+							options={roles}
+							value={result.values?.['role'] ?? 'reviewer'}
+							error={result.errors?.['role']}
+						/>
+						{#if outcome}
+							<Notice tone={outcome.tone}>{outcome.text}</Notice>
+						{/if}
+						<Button type="submit" variant="primary" block>Send invite</Button>
+					</Stack>
+				</form>
+			{/if}
+		{:else if people?.state === 'many'}
+			<Notice tone="need">You belong to more than one workshop, which isn't supported yet.</Notice>
+		{:else}
+			<Notice tone="info">You're not in a workshop yet.</Notice>
+		{/if}
+	</Stack>
+</Sheet>

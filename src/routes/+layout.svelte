@@ -1,9 +1,19 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import favicon from '#lib/assets/favicon.svg';
+	import AccountSheet from '#lib/people/AccountSheet.svelte';
+	import PeopleSheet from '#lib/people/PeopleSheet.svelte';
+	import Avatar from '#lib/ui/Avatar.svelte';
+	import { initialsOf } from '#lib/ui/initials.ts';
 	import Theme from '#lib/ui/Theme.svelte';
+	import TopBar from '#lib/ui/TopBar.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
+
+	const sheet = $derived(page.url.searchParams.get('sheet'));
+	const closeHref = resolve('/');
 </script>
 
 <Theme />
@@ -13,10 +23,19 @@
 </svelte:head>
 
 {#if data.user}
-	<form method="POST" action="/?/signOut">
-		<span>{data.user.email}</span>
-		<button type="submit">Sign out</button>
-	</form>
+	<TopBar>
+		<Avatar
+			initials={initialsOf(data.user.name, data.user.email)}
+			label="Account"
+			href={resolve('/?sheet=account')}
+		/>
+	</TopBar>
 {/if}
 
 {@render children()}
+
+{#if data.user && sheet === 'account'}
+	<AccountSheet user={data.user} people={data.people} {closeHref} />
+{:else if data.user && sheet === 'people'}
+	<PeopleSheet people={data.people} form={page.form} {closeHref} />
+{/if}

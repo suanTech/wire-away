@@ -4,7 +4,7 @@
 
 	type Props = {
 		href: ResolvedPathname;
-		count?: number;
+		count?: number | undefined;
 		children: Snippet;
 	};
 
