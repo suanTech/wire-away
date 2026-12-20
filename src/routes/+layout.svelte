@@ -1,9 +1,12 @@
 <script lang="ts">
 	import favicon from '#lib/assets/favicon.svg';
+	import Theme from '#lib/ui/Theme.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
 </script>
+
+<Theme />
 
 <svelte:head>
 	<link rel="icon" href={favicon} />

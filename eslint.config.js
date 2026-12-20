@@ -11,12 +11,15 @@ import { boundaries } from './eslint/boundaries.ts';
 import noComments from './eslint/rules/no-comments.ts';
 import importBoundaries from './eslint/rules/import-boundaries.ts';
 import noDynamicImport from './eslint/rules/no-dynamic-import.ts';
+import noStylingOutsideUi from './eslint/rules/no-styling-outside-ui.ts';
+import { styling } from './eslint/styling.ts';
 
 const local = {
 	rules: {
 		'no-comments': noComments,
 		'no-dynamic-import': noDynamicImport,
-		'import-boundaries': importBoundaries
+		'import-boundaries': importBoundaries,
+		'no-styling-outside-ui': noStylingOutsideUi
 	}
 };
 
@@ -117,6 +120,7 @@ export default defineConfig(
 		}
 	},
 	...boundaries,
+	{ ...styling, plugins: { local } },
 	{
 		files: ['scripts/test-extraction.mjs'],
 		extends: [ts.configs.disableTypeChecked],

@@ -1,0 +1,84 @@
+import { Linter } from 'eslint';
+import svelteParser from 'svelte-eslint-parser';
+import ts from 'typescript-eslint';
+import { describe, expect, it } from 'vitest';
+import { styling } from '../styling.ts';
+import rule from './no-styling-outside-ui.ts';
+
+const linter = new Linter({ configType: 'flat', cwd: '/repo' });
+const config: Linter.Config[] = [
+	{
+		files: ['**/*.ts'],
+		languageOptions: { parser: ts.parser, sourceType: 'module' }
+	},
+	{
+		files: ['**/*.svelte'],
+		languageOptions: { parser: svelteParser, parserOptions: { parser: ts.parser } }
+	},
+	{ plugins: { local: { rules: { 'no-styling-outside-ui': rule } } } },
+	styling
+];
+
+function violations(file: string, source: string) {
+	return linter
+		.verify(source, config, `/repo/${file}`)
+		.map((message) => message.ruleId ?? message.message);
+}
+
+const flagged = ['local/no-styling-outside-ui'];
+const page = 'src/routes/+page.svelte';
+const layout = 'src/routes/+layout.svelte';
+
+describe('no-styling-outside-ui', () => {
+	it.each([
+		[page, '<p class="x">hi</p>'],
+		[page, '<p class={x}>hi</p>'],
+		[page, '<p class:on={a}>hi</p>'],
+		[page, '<p style="color:red">hi</p>'],
+		[page, '<p style:color="red">hi</p>'],
+		[page, '<p>hi</p>\n<style>\np { color: red; }\n</style>'],
+		[page, '<link rel="stylesheet" href="/x.css" />'],
+		[page, '<div {...rest}>x</div>'],
+		[page, '<Button class="x">go</Button>'],
+		[layout, "<script>import '../app.css';</script>"],
+		[layout, "<script>import '@fontsource/ibm-plex-sans';</script>"],
+		[layout, "<script>import '@fontsource/ibm-plex-sans/400.css';</script>"],
+		[layout, "<script>import s from './a.scss';</script>"],
+		[layout, "<script>import s from './a.sass';</script>"],
+		[layout, "<script>import s from './a.less';</script>"],
+		[layout, "<script>import s from './a.pcss';</script>"],
+		[layout, "<script>import s from './a.txt?inline';</script>"],
+		['src/lib/server/x.ts', "import s from './a.css?inline';"],
+		['src/routes/+page.ts', "import './a.css';"],
+		['src/routes/+page.ts', "export * from './a.css';"],
+		['src/routes/+page.ts', "export { a } from './a.css';"],
+		['src/routes/+page.ts', "el.style.color = 'red';"],
+		['src/routes/+page.ts', "el.classList.add('x');"],
+		['src/routes/+page.ts', "el.className = 'x';"],
+		['src/routes/+page.ts', "el['style'].color = 'red';"],
+		[page, '<script>let a; $effect(() => { a.style.color = "red"; });</script>']
+	])('flags %s: %s', (file, source) => {
+		expect(violations(file, source)).toContain(flagged[0]);
+	});
+
+	it.each([
+		[
+			'src/lib/ui/Button.svelte',
+			'<button class="x">go</button>\n<style>\n.x { color: red; }\n</style>'
+		],
+		['src/lib/ui/Theme.svelte', "<script>import './tokens.css';</script>"],
+		['src/lib/ui/Theme.svelte', "<script>import '@fontsource/ibm-plex-sans/400.css';</script>"],
+		['src/lib/ui/Sheet.svelte', '<script>document.body.style.overflow = "hidden";</script>'],
+		[
+			'src/lib/server/mail/invite-email.ts',
+			'const a = `<p style="color:red">x</p>`; el.style.color = \'red\';'
+		],
+		[page, '<Button variant="primary">go</Button>'],
+		[layout, '<svelte:head><link rel="icon" href="/x.svg" /></svelte:head>'],
+		[page, '<Button {...rest}>go</Button>'],
+		[page, '<form method="POST"><Button type="submit">go</Button></form>'],
+		['src/routes/+page.ts', "const style = 'x'; export { style };"]
+	])('allows %s: %s', (file, source) => {
+		expect(violations(file, source)).toStrictEqual([]);
+	});
+});
