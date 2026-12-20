@@ -6,8 +6,6 @@ import { createInviteService } from './invites/service.ts';
 import { createInviteStore } from './invites/store.ts';
 import { log } from './log.ts';
 import { createMailer } from './mail/factory.ts';
-import { createWorkshopService } from './workshops/service.ts';
-import { createWorkshopStore } from './workshops/store.ts';
 
 export type CliEnv = {
 	databaseUrl: string | undefined;
@@ -43,7 +41,6 @@ export async function bootstrap(argv: string[], env: CliEnv): Promise<Outcome> {
 		});
 		return await runBootstrap(
 			{
-				workshops: createWorkshopService(createWorkshopStore(db)),
 				invites: createInviteService(createInviteStore(db), {
 					mailer,
 					signInUrl: `${env.baseUrl.replace(/\/+$/, '')}/sign-in`,

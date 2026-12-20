@@ -6,8 +6,6 @@ import { runBootstrap } from './bootstrap.ts';
 import { createInviteService } from './invites/service.ts';
 import { createInviteStore } from './invites/store.ts';
 import { testDeps } from './invites/test-deps.ts';
-import { createWorkshopService } from './workshops/service.ts';
-import { createWorkshopStore } from './workshops/store.ts';
 
 describe('workshop:bootstrap', () => {
 	let db: Db;
@@ -23,7 +21,6 @@ describe('workshop:bootstrap', () => {
 	beforeEach(() => {
 		t = testDeps();
 		services = {
-			workshops: createWorkshopService(createWorkshopStore(db)),
 			invites: createInviteService(createInviteStore(db), t.deps)
 		};
 	});

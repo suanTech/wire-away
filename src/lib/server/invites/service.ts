@@ -160,25 +160,51 @@ function createMembersOf(store: InviteStore) {
 	return membersOf;
 }
 
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function resolveWorkshop(tx: InviteQueries, ref: string) {
+	const name = ref.trim();
+	if (name === '') {
+		throw new MemberError('conflict', 'A workshop needs a name.');
+	}
+	if (uuidPattern.test(name)) {
+		const byId = await tx.findWorkshopById(name);
+		if (!byId) {
+			throw new MemberError('conflict', `No workshop has id ${name}.`);
+		}
+		return byId;
+	}
+	const existing = await tx.findWorkshopByName(name);
+	if (existing) {
+		return existing;
+	}
+	await tx.insertWorkshop(name);
+	const created = await tx.findWorkshopByName(name);
+	if (!created) {
+		throw new MemberError('conflict', `Could not create the workshop "${name}".`);
+	}
+	return created;
+}
+
 function createBootstrap(store: InviteStore, deps: InviteDeps) {
-	const bootstrapApprover = async (input: { workshopId: string; email: string }) => {
+	const bootstrapApprover = async (input: { workshop: string; email: string }) => {
 		const email = normalizeEmail(input.email);
 		const committed = await store.transaction(async (tx): Promise<CommittedInvite> => {
-			await tx.lockWorkshop(input.workshopId);
-			await tx.deletePendingApproverInvites(input.workshopId);
-			if (await tx.hasApproverOrAcceptedApproverInvite(input.workshopId)) {
+			const workshop = await resolveWorkshop(tx, input.workshop);
+			await tx.lockWorkshop(workshop.id);
+			await tx.deletePendingApproverInvites(workshop.id);
+			if (await tx.hasApproverOrAcceptedApproverInvite(workshop.id)) {
 				throw new MemberError('conflict', 'This workshop already has an approver');
 			}
-			await refuseUnlessFree(tx, input.workshopId, email);
-			const recorded = await recordInvite(tx, {
-				workshopId: input.workshopId,
-				email,
-				role: 'approver'
-			});
-			const names = await tx.findNames(input.workshopId);
-			return { ...recorded, workshopName: names.workshopName, inviterName: undefined };
+			await refuseUnlessFree(tx, workshop.id, email);
+			const recorded = await recordInvite(tx, { workshopId: workshop.id, email, role: 'approver' });
+			return { ...recorded, workshopName: workshop.name, inviterName: undefined };
 		});
-		return { invite: committed.invite, email: await deliver(deps, committed) };
+		return {
+			invite: committed.invite,
+			workshopName: committed.workshopName,
+			email: await deliver(deps, committed)
+		};
 	};
 	return bootstrapApprover;
 }

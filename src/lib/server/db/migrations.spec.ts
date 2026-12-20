@@ -58,3 +58,45 @@ describe('migration 0005 backfill', () => {
 		]);
 	});
 });
+
+describe('migration 0007 unique workshop names', () => {
+	let close: (() => Promise<void>) | undefined;
+
+	afterEach(async () => {
+		await close?.();
+		close = undefined;
+	});
+
+	async function openAt0006() {
+		const opened = await openTestDb({ upTo: '0006_one_account_per_user' });
+		close = opened.close;
+		return opened;
+	}
+
+	it('migrates when workshop names differ', async () => {
+		const { db, migrateRest } = await openAt0006();
+		await db.execute(sql`insert into workshops (name) values ('One'), ('Two')`);
+
+		await migrateRest();
+
+		expect(await db.select().from(s.workshops)).toHaveLength(2);
+	});
+
+	it('refuses to migrate while two workshops share a name ignoring case and padding', async () => {
+		const { db, migrateRest } = await openAt0006();
+		await db.execute(sql`insert into workshops (name) values ('Twin'), (' twin ')`);
+
+		await expect(migrateRest()).rejects.toThrow(/Workshops with the same name exist/);
+		expect(await db.select().from(s.workshops)).toHaveLength(2);
+	});
+
+	it('then forbids a second workshop with the same normalised name', async () => {
+		const { db, migrateRest } = await openAt0006();
+		await migrateRest();
+		await db.insert(s.workshops).values({ name: 'Acme' });
+
+		await expect(db.insert(s.workshops).values({ name: ' ACME ' })).rejects.toThrow(
+			/workshops_name_normalized_key|Failed query/
+		);
+	});
+});

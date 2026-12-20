@@ -50,6 +50,13 @@
       "when": 1797580149910,
       "tag": "0006_one_account_per_user",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797755457929,
+      "tag": "0007_open_red_wolf",
+      "breakpoints": true
     }
   ]
 }

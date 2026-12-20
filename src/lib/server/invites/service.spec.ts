@@ -654,11 +654,43 @@ describe('invite service', () => {
 		});
 
 		describe('bootstrapApprover', () => {
+			it('creates the workshop for an unknown name and reuses it ignoring case and padding', async () => {
+				await invites.bootstrapApprover({ workshop: ' New Shop ', email: 'a@example.com' });
+				await invites.bootstrapApprover({ workshop: 'new shop', email: 'b@example.com' });
+
+				const names = (await db.select().from(s.workshops)).map((workshop) => workshop.name);
+				expect(names).toStrictEqual(['New Shop']);
+			});
+
+			it('refuses a workshop id that does not exist and creates nothing', async () => {
+				await expect(
+					invites.bootstrapApprover({
+						workshop: '00000000-0000-4000-8000-000000000000',
+						email: 'a@example.com'
+					})
+				).rejects.toThrow('No workshop has id 00000000-0000-4000-8000-000000000000.');
+
+				expect(await db.select().from(s.workshops)).toStrictEqual([]);
+				expect(t.send).not.toHaveBeenCalled();
+			});
+
+			it('rolls back the new workshop when the bootstrap is refused', async () => {
+				const other = await seedWorkshop('Other');
+				await seedMember('away@example.com', other.id, 'reviewer');
+
+				await expect(
+					invites.bootstrapApprover({ workshop: 'Brand New', email: 'away@example.com' })
+				).rejects.toMatchObject({ code: 'conflict' });
+
+				const names = (await db.select().from(s.workshops)).map((workshop) => workshop.name);
+				expect(names).toStrictEqual(['Other']);
+			});
+
 			it('invites the first approver and mails them once', async () => {
 				const workshop = await seedWorkshop('Acme Panels');
 
 				const result = await invites.bootstrapApprover({
-					workshopId: workshop.id,
+					workshop: workshop.id,
 					email: ' First@Example.com '
 				});
 
@@ -675,7 +707,7 @@ describe('invite service', () => {
 				await seedMember('boss@example.com', workshop.id, 'approver');
 
 				await expect(
-					invites.bootstrapApprover({ workshopId: workshop.id, email: 'second@example.com' })
+					invites.bootstrapApprover({ workshop: workshop.id, email: 'second@example.com' })
 				).rejects.toMatchObject({ code: 'conflict' });
 
 				expect(await db.select().from(s.invites)).toStrictEqual([]);
@@ -694,7 +726,7 @@ describe('invite service', () => {
 				await db.delete(s.memberships);
 
 				await expect(
-					invites.bootstrapApprover({ workshopId: workshop.id, email: 'second@example.com' })
+					invites.bootstrapApprover({ workshop: workshop.id, email: 'second@example.com' })
 				).rejects.toMatchObject({ code: 'conflict' });
 
 				expect(await db.select().from(s.invites)).toHaveLength(1);
@@ -710,7 +742,7 @@ describe('invite service', () => {
 					role: 'reviewer'
 				});
 
-				await invites.bootstrapApprover({ workshopId: workshop.id, email: 'right@x.com' });
+				await invites.bootstrapApprover({ workshop: workshop.id, email: 'right@x.com' });
 
 				expect(await pendingEmails()).toStrictEqual(['rev@example.com', 'right@x.com']);
 				expect(t.sent.map((mail) => mail.to)).toStrictEqual(['right@x.com']);
@@ -727,10 +759,10 @@ describe('invite service', () => {
 				});
 
 				await expect(
-					invites.bootstrapApprover({ workshopId: mine.id, email: 'away@example.com' })
+					invites.bootstrapApprover({ workshop: mine.id, email: 'away@example.com' })
 				).rejects.toMatchObject({ code: 'conflict' });
 				await expect(
-					invites.bootstrapApprover({ workshopId: mine.id, email: 'pending@example.com' })
+					invites.bootstrapApprover({ workshop: mine.id, email: 'pending@example.com' })
 				).rejects.toMatchObject({ code: 'conflict' });
 
 				expect(await pendingEmails()).toStrictEqual(['pending@example.com']);
@@ -742,7 +774,7 @@ describe('invite service', () => {
 				t.send.mockRejectedValueOnce(new Error('down'));
 
 				const result = await invites.bootstrapApprover({
-					workshopId: workshop.id,
+					workshop: workshop.id,
 					email: 'first@example.com'
 				});
 

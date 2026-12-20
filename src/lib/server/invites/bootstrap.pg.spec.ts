@@ -55,7 +55,7 @@ describe.runIf(url !== '')('bootstrap on real Postgres', () => {
 
 			const [, replaced] = await Promise.allSettled([
 				service.acceptOnSignIn(user.id),
-				service.bootstrapApprover({ workshopId: workshop.id, email: 'second@example.com' })
+				service.bootstrapApprover({ workshop: workshop.id, email: 'second@example.com' })
 			]);
 
 			const roles = (await db.select().from(s.memberships)).map((member) => member.role);
@@ -76,12 +76,27 @@ describe.runIf(url !== '')('bootstrap on real Postgres', () => {
 		const service = createInviteService(createInviteStore(db), testDeps().deps);
 
 		await Promise.all([
-			service.bootstrapApprover({ workshopId: workshop.id, email: 'one@example.com' }),
-			service.bootstrapApprover({ workshopId: workshop.id, email: 'two@example.com' })
+			service.bootstrapApprover({ workshop: workshop.id, email: 'one@example.com' }),
+			service.bootstrapApprover({ workshop: workshop.id, email: 'two@example.com' })
 		]);
 
 		const pending = (await db.select().from(s.invites)).filter(
 			(invite) => invite.role === 'approver' && invite.acceptedAt === null
+		);
+		expect(pending).toHaveLength(1);
+	});
+
+	it('creates one workshop when two bootstraps use the same new name at once', async () => {
+		const service = createInviteService(createInviteStore(db), testDeps().deps);
+
+		await Promise.all([
+			service.bootstrapApprover({ workshop: 'NewCo', email: 'a@example.com' }),
+			service.bootstrapApprover({ workshop: ' newco', email: 'b@example.com' })
+		]);
+
+		expect(await db.select().from(s.workshops)).toHaveLength(1);
+		const pending = (await db.select().from(s.invites)).filter(
+			(invite) => invite.acceptedAt === null
 		);
 		expect(pending).toHaveLength(1);
 	});
@@ -99,7 +114,7 @@ describe.runIf(url !== '')('bootstrap on real Postgres', () => {
 			}
 		});
 
-		await service.bootstrapApprover({ workshopId: workshop.id, email: 'first@example.com' });
+		await service.bootstrapApprover({ workshop: workshop.id, email: 'first@example.com' });
 
 		expect(seen).toStrictEqual([1]);
 	});

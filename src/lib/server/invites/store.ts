@@ -128,6 +128,25 @@ function memberReads(db: Db) {
 	};
 }
 
+function workshopQueries(db: Db) {
+	return {
+		findWorkshopById: async (id: string) => {
+			const [workshop] = await db.select().from(workshops).where(eq(workshops.id, id));
+			return workshop;
+		},
+		findWorkshopByName: async (name: string) => {
+			const [workshop] = await db
+				.select()
+				.from(workshops)
+				.where(sql`lower(btrim(${workshops.name})) = lower(btrim(${name}))`);
+			return workshop;
+		},
+		insertWorkshop: async (name: string) => {
+			await db.insert(workshops).values({ name: name.trim() }).onConflictDoNothing();
+		}
+	};
+}
+
 function memberLists(db: Db) {
 	return {
 		listMembers: (workshopId: string) =>
@@ -216,7 +235,13 @@ function writeQueries(db: Db) {
 }
 
 function queries(db: Db) {
-	return { ...readQueries(db), ...memberReads(db), ...memberLists(db), ...writeQueries(db) };
+	return {
+		...readQueries(db),
+		...memberReads(db),
+		...memberLists(db),
+		...workshopQueries(db),
+		...writeQueries(db)
+	};
 }
 
 export type InviteQueries = ReturnType<typeof queries>;

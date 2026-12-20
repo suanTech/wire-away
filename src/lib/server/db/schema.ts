@@ -41,11 +41,15 @@ const boxInRange = (box: AnyPgColumn) => sql`(
 	end
 )`;
 
-export const workshops = pgTable('workshops', {
-	id: id(),
-	name: text('name').notNull(),
-	createdAt: createdAt()
-});
+export const workshops = pgTable(
+	'workshops',
+	{
+		id: id(),
+		name: text('name').notNull(),
+		createdAt: createdAt()
+	},
+	(t) => [uniqueIndex('workshops_name_normalized_key').on(sql`lower(btrim(${t.name}))`)]
+);
 
 export const users = pgTable(
 	'users',
