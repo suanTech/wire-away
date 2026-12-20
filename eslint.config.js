@@ -12,6 +12,7 @@ import noComments from './eslint/rules/no-comments.ts';
 import importBoundaries from './eslint/rules/import-boundaries.ts';
 import noDynamicImport from './eslint/rules/no-dynamic-import.ts';
 import noStylingOutsideUi from './eslint/rules/no-styling-outside-ui.ts';
+import { restrictions } from './eslint/restrictions.ts';
 import { styling } from './eslint/styling.ts';
 
 const local = {
@@ -109,14 +110,7 @@ export default defineConfig(
 			'max-depth': ['error', 3],
 			'max-params': ['error', 4],
 			complexity: ['error', 12],
-			'max-lines': ['error', { max: 400, skipBlankLines: true, skipComments: true }],
-			'no-restricted-syntax': [
-				'error',
-				{
-					selector: "MemberExpression[object.name='process'][property.name='env']",
-					message: 'Read configuration through src/env.ts instead of process.env.'
-				}
-			]
+			'max-lines': ['error', { max: 400, skipBlankLines: true, skipComments: true }]
 		}
 	},
 	...boundaries,
@@ -154,14 +148,7 @@ export default defineConfig(
 			'svelte/valid-compile': 'error'
 		}
 	},
-	{
-		files: ['drizzle.config.ts', 'vite.config.ts', 'scripts/**', 'src/env.ts'],
-		rules: { 'no-restricted-syntax': 'off' }
-	},
-	{
-		files: ['scripts/**', 'src/lib/server/log.ts', 'src/lib/server/mail/console.ts'],
-		rules: { 'no-console': 'off' }
-	},
+	...restrictions,
 	{
 		files: testFiles,
 		plugins: { vitest },
