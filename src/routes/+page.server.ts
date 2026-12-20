@@ -2,17 +2,13 @@ import { fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import { requireActor } from '#lib/server/auth/actor.ts';
 import { getAuth, signInPath } from '#lib/server/auth/index.ts';
-import { parseForm } from '#lib/server/forms.ts';
+import { emailSchema, parseForm } from '#lib/server/forms.ts';
 import { getInvites } from '#lib/server/invites/index.ts';
 import { MemberError, type MemberErrorCode } from '#lib/server/invites/service.ts';
 import type { Actions } from './$types';
 
 const inviteSchema = z.object({
-	email: z
-		.string({ error: 'Enter an email address.' })
-		.trim()
-		.max(254, 'That email address is too long.')
-		.pipe(z.email('Enter a valid email address.')),
+	email: emailSchema,
 	role: z.enum(['reviewer', 'approver'], { error: 'Choose a role.' })
 });
 

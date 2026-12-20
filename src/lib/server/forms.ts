@@ -1,4 +1,10 @@
-import type { z } from 'zod';
+import { z } from 'zod';
+
+export const emailSchema = z
+	.string({ error: 'Enter an email address.' })
+	.trim()
+	.max(254, 'That email address is too long.')
+	.pipe(z.email('Enter a valid email address.'));
 
 export type ParsedForm<Output> =
 	| { ok: true; data: Output }

@@ -98,7 +98,15 @@ describe('import boundaries', () => {
 		['src/lib/server/invites/service.ts', "import { x } from '$lib/server/auth';"],
 		['src/routes/+page.server.js', "import { eq } from 'drizzle-orm';"],
 		['scripts/foo.mjs', "import { users } from '#lib/server/db/schema.ts';"],
-		['scripts/sub/x.ts', "import { eq } from 'drizzle-orm';"]
+		['scripts/sub/x.ts', "import { eq } from 'drizzle-orm';"],
+		['scripts/workshop-bootstrap.ts', "import { createDb } from '#lib/server/db/client.ts';"],
+		[
+			'scripts/workshop-bootstrap.ts',
+			"import { createInviteStore } from '#lib/server/invites/store.ts';"
+		],
+		['scripts/sub/x.ts', "import { createDb } from '#lib/server/db/client.ts';"],
+		['scripts/x.js', "import { createInviteStore } from '#lib/server/invites/store.ts';"],
+		['src/lib/server/cli.ts', "import { users } from '#lib/server/db/schema.ts';"]
 	])('blocks %s from %s', (file, source) => {
 		expect(violations(file, source)).toStrictEqual(blocked);
 	});
@@ -130,11 +138,8 @@ describe('import boundaries', () => {
 			'src/lib/server/auth/index.ts',
 			"import { createInviteStore } from '#lib/server/invites/store.ts';"
 		],
-		['scripts/workshop-bootstrap.ts', "import { createDb } from '#lib/server/db/client.ts';"],
-		[
-			'scripts/workshop-bootstrap.ts',
-			"import { createInviteStore } from '#lib/server/invites/store.ts';"
-		],
+		['src/lib/server/cli.ts', "import { createDb } from '#lib/server/db/client.ts';"],
+		['src/lib/server/cli.ts', "import { createInviteStore } from '#lib/server/invites/store.ts';"],
 		['src/lib/server/invites/service.spec.ts', "import { eq } from 'drizzle-orm';"],
 		['src/lib/server/invites/service.ts', "import type { InviteStore } from './store.js';"],
 		['drizzle.config.ts', "import { defineConfig } from 'drizzle-kit';"],

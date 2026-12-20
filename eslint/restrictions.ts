@@ -31,7 +31,20 @@ const noRemoval: Restriction[] = [
 
 const onlyBootstrap: Restriction[] = [
 	{
-		selector: 'MemberExpression[property.name=/^(invite|membersOf)$/]',
+		selector: 'ImportDeclaration[source.value!=/^(zod|node:[a-z/]+|#lib\\/server\\/cli\\.ts)$/]',
+		message: 'Scripts may only import #lib/server/cli.ts, which exposes bootstrap and nothing else.'
+	},
+	{
+		selector: 'ExportNamedDeclaration[source], ExportAllDeclaration',
+		message: 'Scripts may not re-export from other modules.'
+	},
+	{
+		selector: 'MemberExpression[computed=true]',
+		message: 'Scripts may not use computed member access.'
+	},
+	{
+		selector:
+			'MemberExpression[property.name=/^(invite|membersOf)$/], Property[key.name=/^(invite|membersOf)$/]',
 		message: 'Scripts may only bootstrap the first approver. Invite through the People sheet.'
 	}
 ];
@@ -83,7 +96,11 @@ export const restrictions: Linter.Config[] = [
 		['src/routes/**/*.{ts,js,svelte}', 'src/hooks*.{ts,js}'],
 		[processEnv, ...handMadeActor, ...noRemoval, parseForms]
 	),
-	only(['scripts/*.ts'], [...handMadeActor, ...noRemoval, ...onlyBootstrap]),
+	only(
+		['scripts/**/*.{ts,mjs,js}'],
+		[...handMadeActor, ...noRemoval, ...onlyBootstrap],
+		['scripts/ci/**', 'scripts/test-extraction.mjs']
+	),
 	only(['src/lib/ui/**/*.{ts,svelte}'], [processEnv, ...handMadeActor, noStyleProps]),
 	only(['src/lib/server/mail/**/*.ts'], [processEnv, ...handMadeActor, ...htmlThroughTag]),
 	only(['vite.config.ts', 'svelte.config.{js,ts}'], [noCsrfOverride]),
