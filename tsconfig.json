@@ -16,6 +16,7 @@
 		"eslint.config.js",
 		"drizzle.config.ts",
 		"eslint",
-		"scripts/ci"
+		"scripts/ci",
+		"scripts/workshop-bootstrap.ts"
 	]
 }

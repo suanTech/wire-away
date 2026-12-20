@@ -25,6 +25,7 @@
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "node --env-file-if-exists=.env node_modules/drizzle-kit/bin.cjs migrate",
 		"db:up": "docker compose up -d --wait",
+		"workshop:bootstrap": "node --env-file-if-exists=.env scripts/workshop-bootstrap.ts",
 		"db:down": "docker compose down"
 	},
 	"devDependencies": {

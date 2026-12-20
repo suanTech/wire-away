@@ -65,8 +65,8 @@ describe('import boundaries', () => {
 		],
 		['src/lib/server/auth/index.ts', "import { users } from '#lib/server/db/schema.ts';"],
 		['src/lib/server/auth/index.ts', "import { eq } from 'drizzle-orm';"],
-		['scripts/invite.ts', "import { invites } from '#lib/server/db/schema.ts';"],
-		['scripts/invite.ts', "import { eq } from 'drizzle-orm';"],
+		['scripts/workshop-bootstrap.ts', "import { invites } from '#lib/server/db/schema.ts';"],
+		['scripts/workshop-bootstrap.ts', "import { eq } from 'drizzle-orm';"],
 		['src/lib/server/invites/service.ts', "import { createInviteStore } from './store.js';"],
 		[
 			'src/routes/+page.server.ts',
@@ -130,8 +130,11 @@ describe('import boundaries', () => {
 			'src/lib/server/auth/index.ts',
 			"import { createInviteStore } from '#lib/server/invites/store.ts';"
 		],
-		['scripts/invite.ts', "import { createDb } from '#lib/server/db/client.ts';"],
-		['scripts/invite.ts', "import { createInviteStore } from '#lib/server/invites/store.ts';"],
+		['scripts/workshop-bootstrap.ts', "import { createDb } from '#lib/server/db/client.ts';"],
+		[
+			'scripts/workshop-bootstrap.ts',
+			"import { createInviteStore } from '#lib/server/invites/store.ts';"
+		],
 		['src/lib/server/invites/service.spec.ts', "import { eq } from 'drizzle-orm';"],
 		['src/lib/server/invites/service.ts', "import type { InviteStore } from './store.js';"],
 		['drizzle.config.ts', "import { defineConfig } from 'drizzle-kit';"],
