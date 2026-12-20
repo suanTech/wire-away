@@ -67,7 +67,7 @@ Without `RESEND_API_KEY`, outside production, invite emails are printed to the c
 
 Fill in the `BETTER_AUTH_*` and `GOOGLE_*` values in `.env` first (see [Sign-in setup](docs/INFRASTRUCTURE.md#sign-in-setup)). Without them the app builds, but every request fails with a message naming the missing variable.
 
-`pnpm check` runs typecheck, lint and tests. Tests in `*.pg.spec.ts` run against real Postgres when `TEST_DATABASE_URL` is set (create a `wireaway_test` database in the local docker Postgres on port 54329; CI uses a service container and fails if it is missing). `pnpm db:generate` creates a migration after a schema change. `pnpm db:down` stops the local database.
+`pnpm check` runs typecheck, lint and tests. Tests in `*.pg.spec.ts` run against real Postgres when `TEST_DATABASE_URL` is set (create a `wireaway_test` database in the local docker Postgres on port 54329; CI uses a service container and fails if it is missing). `pnpm db:generate` creates a migration after a schema change. Until the first deploy the migration history is a single `drizzle/0000_init.sql` that is regenerated freely. Once a database is deployed, add an empty `drizzle/.frozen` file: from then on CI (`scripts/ci/migrations.ts`, run in the `check` job on pull requests) fails a PR that adds more than one migration or modifies or deletes an existing migration file. The marker is read from the PR's base branch, so deleting it in the same PR does not lift the freeze. `pnpm db:down` stops the local database.
 
 ## CI
 

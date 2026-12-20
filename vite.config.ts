@@ -25,7 +25,11 @@ export default defineConfig({
 				test: {
 					name: 'server',
 					environment: 'node',
-					include: ['src/**/*.{test,spec}.{js,ts}', 'eslint/**/*.{test,spec}.{js,ts}'],
+					include: [
+						'src/**/*.{test,spec}.{js,ts}',
+						'eslint/**/*.{test,spec}.{js,ts}',
+						'scripts/ci/**/*.{test,spec}.{js,ts}'
+					],
 					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}', '**/*.pg.spec.ts'],
 					provide: { testDatabaseUrl: env.TEST_DATABASE_URL ?? '', ci: env.CI === 'true' }
 				}

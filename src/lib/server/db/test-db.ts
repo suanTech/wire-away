@@ -5,40 +5,12 @@ import { drizzle as drizzlePg } from 'drizzle-orm/postgres-js';
 import { migrate as migratePg } from 'drizzle-orm/postgres-js/migrator';
 import { getTableName, is, sql } from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import postgres from 'postgres';
 import type { Db } from './client';
 import * as schema from './schema';
 
 const migrationsFolder = path.resolve(process.cwd(), 'drizzle');
-
-type Journal = { entries: { tag: string }[] };
-
-function truncatedMigrations(upTo: string) {
-	const journal = JSON.parse(
-		fs.readFileSync(path.join(migrationsFolder, 'meta', '_journal.json'), 'utf8')
-	) as Journal;
-	const last = journal.entries.findIndex((entry) => entry.tag === upTo);
-	if (last === -1) {
-		throw new Error(`Unknown migration ${upTo}`);
-	}
-	const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'wire-away-migrations-'));
-	fs.mkdirSync(path.join(folder, 'meta'));
-	const kept = journal.entries.slice(0, last + 1);
-	fs.writeFileSync(
-		path.join(folder, 'meta', '_journal.json'),
-		JSON.stringify({ ...journal, entries: kept })
-	);
-	for (const entry of kept) {
-		fs.copyFileSync(
-			path.join(migrationsFolder, `${entry.tag}.sql`),
-			path.join(folder, `${entry.tag}.sql`)
-		);
-	}
-	return folder;
-}
 
 function truncateAll() {
 	const names: string[] = [];
@@ -50,20 +22,12 @@ function truncateAll() {
 	return sql.raw(`truncate ${names.join(', ')} restart identity cascade`);
 }
 
-export async function openTestDb(options: { upTo?: string } = {}) {
+export async function openTestDb() {
 	const client = new PGlite();
 	const db = drizzle({ client, schema });
-	const folder = options.upTo ? truncatedMigrations(options.upTo) : migrationsFolder;
-	try {
-		await migrate(db, { migrationsFolder: folder });
-	} finally {
-		if (folder !== migrationsFolder) {
-			fs.rmSync(folder, { recursive: true, force: true });
-		}
-	}
+	await migrate(db, { migrationsFolder });
 	return {
 		db: db as unknown as Db,
-		migrateRest: () => migrate(db, { migrationsFolder }),
 		reset: async () => {
 			await db.execute(truncateAll());
 		},

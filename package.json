@@ -22,6 +22,7 @@
 		"mutation": "stryker run",
 		"test:unit": "vitest",
 		"db:drift": "node scripts/ci/db-drift.ts",
+		"db:migrations": "node scripts/ci/migrations.ts",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "node --env-file-if-exists=.env node_modules/drizzle-kit/bin.cjs migrate",
 		"db:up": "docker compose up -d --wait",
