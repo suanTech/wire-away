@@ -3,8 +3,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vi
 import type { Db } from '#lib/server/db/client.ts';
 import * as s from '#lib/server/db/schema.ts';
 import { one, openPgTestDb } from '#lib/server/db/test-db.ts';
+import { seedInvite as insertInvite } from '#lib/server/db/test-seed.ts';
 import { createInviteService, type InviteService } from '#lib/server/invites/service.ts';
 import { createInviteStore } from '#lib/server/invites/store.ts';
+import { testDeps } from '#lib/server/invites/test-deps.ts';
 import { describeSignIn } from './sign-in.cases';
 import { createTestAuth } from './test-auth';
 
@@ -31,7 +33,7 @@ describe.skipIf(url === '')('Google sign-in on real Postgres', () => {
 
 		beforeAll(async () => {
 			({ db, reset, close } = await openPgTestDb(url, ci));
-			invites = createInviteService(createInviteStore(db));
+			invites = createInviteService(createInviteStore(db), testDeps().deps);
 			({ signInWithGoogle } = createTestAuth(db, invites));
 		});
 
@@ -71,7 +73,7 @@ describe.skipIf(url === '')('Google sign-in on real Postgres', () => {
 
 		it('keeps one account for a new invited email signing in with two subs at once', async () => {
 			const workshop = await seedWorkshop('A');
-			await invites.invite({ workshopId: workshop.id, email: 'z@example.com', role: 'reviewer' });
+			await insertInvite(db, { workshopId: workshop.id, email: 'z@example.com', role: 'reviewer' });
 
 			await Promise.all([
 				signInWithGoogle('z@example.com', { sub: 'A' }),
@@ -85,8 +87,8 @@ describe.skipIf(url === '')('Google sign-in on real Postgres', () => {
 		it('releases sessions and the account when the last two memberships go at once', async () => {
 			const first = await seedWorkshop('A');
 			const second = await seedWorkshop('B');
-			await invites.invite({ workshopId: first.id, email: 'x@example.com', role: 'reviewer' });
-			await invites.invite({ workshopId: second.id, email: 'x@example.com', role: 'reviewer' });
+			await insertInvite(db, { workshopId: first.id, email: 'x@example.com', role: 'reviewer' });
+			await insertInvite(db, { workshopId: second.id, email: 'x@example.com', role: 'reviewer' });
 			const signedIn = await signInWithGoogle('x@example.com');
 			const userId = signedIn.data?.user.id ?? '';
 
@@ -102,11 +104,11 @@ describe.skipIf(url === '')('Google sign-in on real Postgres', () => {
 
 		it('still removes a raced session when accepting invites throws', async () => {
 			const workshop = await seedWorkshop('A');
-			await invites.invite({ workshopId: workshop.id, email: 'w@example.com', role: 'reviewer' });
+			await insertInvite(db, { workshopId: workshop.id, email: 'w@example.com', role: 'reviewer' });
 			const first = await signInWithGoogle('w@example.com');
 			const userId = first.data?.user.id ?? '';
 			await invites.removeMember(workshop.id, userId);
-			await invites.invite({ workshopId: workshop.id, email: 'w@example.com', role: 'reviewer' });
+			await insertInvite(db, { workshopId: workshop.id, email: 'w@example.com', role: 'reviewer' });
 			const failing = createTestAuth(db, {
 				...invites,
 				hasAccess: () => Promise.resolve(true),
@@ -122,7 +124,7 @@ describe.skipIf(url === '')('Google sign-in on real Postgres', () => {
 
 		it('never leaves a session behind when sign-in races removal', async () => {
 			const workshop = await seedWorkshop('A');
-			await invites.invite({ workshopId: workshop.id, email: 'y@example.com', role: 'reviewer' });
+			await insertInvite(db, { workshopId: workshop.id, email: 'y@example.com', role: 'reviewer' });
 			const signedIn = await signInWithGoogle('y@example.com');
 			const userId = signedIn.data?.user.id ?? '';
 			const survived: number[] = [];
@@ -147,7 +149,7 @@ describe.skipIf(url === '')('Google sign-in on real Postgres', () => {
 			const workshop = one(
 				await db.insert(s.workshops).values({ name: 'Acme Panels' }).returning()
 			);
-			const invite = await invites.invite({ workshopId: workshop.id, email, role: 'reviewer' });
+			const invite = await insertInvite(db, { workshopId: workshop.id, email, role: 'reviewer' });
 			return { workshop, invite };
 		}
 

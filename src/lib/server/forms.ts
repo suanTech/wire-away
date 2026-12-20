@@ -1,0 +1,32 @@
+import type { z } from 'zod';
+
+export type ParsedForm<Output> =
+	| { ok: true; data: Output }
+	| { ok: false; errors: Record<string, string>; values: Record<string, string> };
+
+function readValues(form: FormData) {
+	const values: Record<string, string> = {};
+	for (const [key, value] of form.entries()) {
+		if (typeof value === 'string') {
+			values[key] = value;
+		}
+	}
+	return values;
+}
+
+export async function parseForm<Schema extends z.ZodType>(
+	request: Request,
+	schema: Schema
+): Promise<ParsedForm<z.output<Schema>>> {
+	const values = readValues(await request.formData());
+	const result = schema.safeParse(values);
+	if (result.success) {
+		return { ok: true, data: result.data };
+	}
+	const errors: Record<string, string> = {};
+	for (const issue of result.error.issues) {
+		const field = String(issue.path[0] ?? 'form');
+		errors[field] ??= issue.message;
+	}
+	return { ok: false, errors, values };
+}

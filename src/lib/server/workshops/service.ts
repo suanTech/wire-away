@@ -3,7 +3,7 @@ import type { WorkshopStore } from './store.ts';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function createWorkshopService(store: WorkshopStore) {
-	return {
+	const service = {
 		find: async (ref: string) => {
 			const isId = uuidPattern.test(ref);
 			const found = isId ? await store.findById(ref) : await store.findByName(ref);
@@ -15,7 +15,7 @@ export function createWorkshopService(store: WorkshopStore) {
 				throw new Error(
 					isId
 						? `No workshop has id ${ref}.`
-						: `No workshop is named "${ref}". Create it first: pnpm workshop:create "${ref}"`
+						: `No workshop is named "${ref}". Create it first: pnpm workshop:bootstrap "${ref}" <email>`
 				);
 			}
 			return workshop;
@@ -33,6 +33,16 @@ export function createWorkshopService(store: WorkshopStore) {
 				throw new Error('Failed to create workshop');
 			}
 			return workshop;
+		}
+	};
+	return {
+		...service,
+		resolve: async (ref: string) => {
+			const trimmed = ref.trim();
+			if (uuidPattern.test(trimmed) || (await store.findByName(trimmed)).length > 0) {
+				return service.find(trimmed);
+			}
+			return service.create(trimmed);
 		}
 	};
 }

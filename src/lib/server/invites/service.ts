@@ -1,4 +1,39 @@
+import type { Actor } from '#lib/server/auth/actor.ts';
+import { inviteEmail } from '#lib/server/mail/invite-email.ts';
+import type { Mailer } from '#lib/server/mail/port.ts';
 import type { InviteQueries, InviteStore, Role } from './store.ts';
+
+export type MemberErrorCode = 'forbidden' | 'conflict' | 'no_workshop' | 'many_workshops';
+
+export class MemberError extends Error {
+	readonly code: MemberErrorCode;
+
+	constructor(code: MemberErrorCode, message: string) {
+		super(message);
+		this.name = 'MemberError';
+		this.code = code;
+	}
+}
+
+export type InviteLogEntry = {
+	event: 'invite_email_failed';
+	inviteId: string;
+	workshopId: string;
+	errorName: string;
+};
+
+export type Log = (entry: InviteLogEntry) => void;
+
+export type InviteDeps = { mailer: Mailer; signInUrl: string; log: Log };
+
+type CommittedInvite = {
+	invite: { id: string; workshopId: string; email: string; role: Role };
+	created: boolean;
+	workshopName: string;
+	inviterName: string | undefined;
+};
+
+export type EmailStatus = 'sent' | 'failed';
 
 function normalizeEmail(email: string) {
 	return email.trim().toLowerCase();
@@ -20,7 +55,140 @@ async function acceptPending(store: InviteQueries, userId: string) {
 	return pending.length;
 }
 
-export function createInviteService(store: InviteStore) {
+async function resolveMembership(
+	queries: Pick<InviteQueries, 'listMembershipsOf'>,
+	actor: Actor
+): Promise<{ workshopId: string; role: Role }> {
+	const [only, ...others] = await queries.listMembershipsOf(actor.userId);
+	if (!only) {
+		throw new MemberError('no_workshop', "You're not in a workshop yet");
+	}
+	if (others.length > 0) {
+		throw new MemberError(
+			'many_workshops',
+			"You belong to more than one workshop, which isn't supported yet"
+		);
+	}
+	return only;
+}
+
+async function refuseUnlessFree(tx: InviteQueries, workshopId: string, email: string) {
+	if (await tx.isMemberByEmail(workshopId, email)) {
+		throw new MemberError('conflict', `${email} is already a member of this workshop`);
+	}
+	if (await tx.belongsElsewhere(workshopId, email)) {
+		throw new MemberError('conflict', `${email} belongs to another workshop`);
+	}
+}
+
+async function recordInvite(
+	tx: InviteQueries,
+	input: { workshopId: string; email: string; role: Role }
+) {
+	const existing = await tx.findPending(input.workshopId, input.email);
+	if (existing) {
+		if (existing.role !== input.role) {
+			throw new MemberError('conflict', `${input.email} was already invited as ${existing.role}`);
+		}
+		return { invite: existing, created: false };
+	}
+	const created = await tx.insertPending(input);
+	if (!created) {
+		throw new MemberError('conflict', `${input.email} already has a pending invite`);
+	}
+	return { invite: created, created: true };
+}
+
+async function deliver(
+	deps: InviteDeps,
+	committed: Pick<CommittedInvite, 'invite' | 'workshopName' | 'inviterName'>
+): Promise<EmailStatus> {
+	const { invite } = committed;
+	try {
+		await deps.mailer.send(
+			inviteEmail({
+				to: invite.email,
+				workshopName: committed.workshopName,
+				signInUrl: deps.signInUrl,
+				...(committed.inviterName !== undefined && { inviterName: committed.inviterName })
+			})
+		);
+		return 'sent';
+	} catch (error) {
+		deps.log({
+			event: 'invite_email_failed',
+			inviteId: invite.id,
+			workshopId: invite.workshopId,
+			errorName: error instanceof Error ? error.name : 'unknown_error'
+		});
+		return 'failed';
+	}
+}
+
+function createInvite(store: InviteStore, deps: InviteDeps) {
+	const invite = async (actor: Actor, input: { email: string; role: Role }) => {
+		const email = normalizeEmail(input.email);
+		const committed = await store.transaction(async (tx): Promise<CommittedInvite> => {
+			const { workshopId, role } = await resolveMembership(tx, actor);
+			if (role !== 'approver') {
+				throw new MemberError('forbidden', 'Only approvers can invite people');
+			}
+			await refuseUnlessFree(tx, workshopId, email);
+			const recorded = await recordInvite(tx, { workshopId, email, role: input.role });
+			const names = await tx.findNames(workshopId, actor.userId);
+			return { ...recorded, workshopName: names.workshopName, inviterName: names.userName };
+		});
+		return {
+			invite: committed.invite,
+			created: committed.created,
+			email: await deliver(deps, committed)
+		};
+	};
+	return invite;
+}
+
+function createMembersOf(store: InviteStore) {
+	const membersOf = async (actor: Actor) => {
+		const { workshopId, role } = await resolveMembership(store, actor);
+		const [members, pending, names] = await Promise.all([
+			store.listMembers(workshopId),
+			role === 'approver' ? store.listPending(workshopId) : Promise.resolve([]),
+			store.findNames(workshopId)
+		]);
+		return { workshop: { id: workshopId, name: names.workshopName }, role, members, pending };
+	};
+	return membersOf;
+}
+
+function createBootstrap(store: InviteStore, deps: InviteDeps) {
+	const bootstrapApprover = async (input: { workshopId: string; email: string }) => {
+		const email = normalizeEmail(input.email);
+		const committed = await store.transaction(async (tx): Promise<CommittedInvite> => {
+			await tx.lockWorkshop(input.workshopId);
+			await tx.deletePendingApproverInvites(input.workshopId);
+			if (await tx.hasApproverOrAcceptedApproverInvite(input.workshopId)) {
+				throw new MemberError('conflict', 'This workshop already has an approver');
+			}
+			await refuseUnlessFree(tx, input.workshopId, email);
+			const recorded = await recordInvite(tx, {
+				workshopId: input.workshopId,
+				email,
+				role: 'approver'
+			});
+			const names = await tx.findNames(input.workshopId);
+			return { ...recorded, workshopName: names.workshopName, inviterName: undefined };
+		});
+		return { invite: committed.invite, email: await deliver(deps, committed) };
+	};
+	return bootstrapApprover;
+}
+
+export function createInviteService(store: InviteStore, deps: InviteDeps) {
+	const currentWorkshop = (actor: Actor) => resolveMembership(store, actor);
+	const invite = createInvite(store, deps);
+	const membersOf = createMembersOf(store);
+	const bootstrapApprover = createBootstrap(store, deps);
+
 	const removeMember = (workshopId: string, userId: string) =>
 		store.transaction(async (tx) => {
 			await tx.lockUser(userId, 'update');
@@ -34,17 +202,10 @@ export function createInviteService(store: InviteStore) {
 		});
 
 	return {
-		invite: async (input: { workshopId: string; email: string; role: Role }) => {
-			const email = normalizeEmail(input.email);
-			if (await store.isMemberByEmail(input.workshopId, email)) {
-				throw new Error(`${email} is already a member of this workshop`);
-			}
-			const created = await store.insertPending({ ...input, email });
-			if (!created) {
-				throw new Error(`${email} already has a pending invite to this workshop`);
-			}
-			return created;
-		},
+		invite,
+		membersOf,
+		currentWorkshop,
+		bootstrapApprover,
 		mayCreateUser: async (user: { email: string; emailVerified: boolean }) =>
 			user.emailVerified && (await store.findPendingByEmail(normalizeEmail(user.email))).length > 0,
 		hasAccess: (userId: string) => store.hasAccess(userId),

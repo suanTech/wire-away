@@ -1,6 +1,13 @@
-import { and, eq, exists, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '#lib/server/db/client.ts';
-import { accounts, invites, memberships, sessions, users } from '#lib/server/db/schema.ts';
+import {
+	accounts,
+	invites,
+	memberships,
+	sessions,
+	users,
+	workshops
+} from '#lib/server/db/schema.ts';
 
 export type Role = (typeof invites.$inferInsert)['role'];
 
@@ -63,10 +70,124 @@ function readQueries(db: Db) {
 	};
 }
 
+function memberReads(db: Db) {
+	return {
+		listMembershipsOf: (userId: string) =>
+			db
+				.select({ workshopId: memberships.workshopId, role: memberships.role })
+				.from(memberships)
+				.where(eq(memberships.userId, userId)),
+		findPending: async (workshopId: string, email: string) => {
+			const [invite] = await db
+				.select()
+				.from(invites)
+				.where(
+					and(
+						eq(invites.workshopId, workshopId),
+						eq(invites.email, email),
+						isNull(invites.acceptedAt)
+					)
+				);
+			return invite;
+		},
+		belongsElsewhere: async (workshopId: string, email: string) => {
+			const memberElsewhere = await db
+				.select({ userId: memberships.userId })
+				.from(memberships)
+				.innerJoin(users, eq(memberships.userId, users.id))
+				.where(and(ne(memberships.workshopId, workshopId), eq(users.email, email)));
+			const invitedElsewhere = await db
+				.select({ id: invites.id })
+				.from(invites)
+				.where(
+					and(
+						ne(invites.workshopId, workshopId),
+						eq(invites.email, email),
+						isNull(invites.acceptedAt)
+					)
+				);
+			return memberElsewhere.length > 0 || invitedElsewhere.length > 0;
+		},
+		hasApproverOrAcceptedApproverInvite: async (workshopId: string) => {
+			const approvers = await db
+				.select({ userId: memberships.userId })
+				.from(memberships)
+				.where(and(eq(memberships.workshopId, workshopId), eq(memberships.role, 'approver')));
+			const accepted = await db
+				.select({ id: invites.id })
+				.from(invites)
+				.where(
+					and(
+						eq(invites.workshopId, workshopId),
+						eq(invites.role, 'approver'),
+						isNotNull(invites.acceptedAt)
+					)
+				);
+			return approvers.length > 0 || accepted.length > 0;
+		}
+	};
+}
+
+function memberLists(db: Db) {
+	return {
+		listMembers: (workshopId: string) =>
+			db
+				.select({
+					userId: users.id,
+					name: users.name,
+					email: users.email,
+					role: memberships.role
+				})
+				.from(memberships)
+				.innerJoin(users, eq(memberships.userId, users.id))
+				.where(eq(memberships.workshopId, workshopId))
+				.orderBy(asc(memberships.createdAt), asc(users.email)),
+		listPending: (workshopId: string) =>
+			db
+				.select({
+					id: invites.id,
+					email: invites.email,
+					role: invites.role,
+					createdAt: invites.createdAt
+				})
+				.from(invites)
+				.where(and(eq(invites.workshopId, workshopId), isNull(invites.acceptedAt)))
+				.orderBy(asc(invites.createdAt), asc(invites.email)),
+		findNames: async (workshopId: string, userId?: string) => {
+			const [workshop] = await db
+				.select({ name: workshops.name })
+				.from(workshops)
+				.where(eq(workshops.id, workshopId));
+			const [user] = userId
+				? await db.select({ name: users.name }).from(users).where(eq(users.id, userId))
+				: [];
+			return { workshopName: workshop?.name ?? '', userName: user?.name };
+		}
+	};
+}
+
 function writeQueries(db: Db) {
 	return {
 		lockUser: async (userId: string, mode: 'update' | 'share') => {
 			await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).for(mode);
+		},
+		lockWorkshop: async (workshopId: string) => {
+			await db
+				.select({ id: workshops.id })
+				.from(workshops)
+				.where(eq(workshops.id, workshopId))
+				.for('no key update');
+		},
+		deletePendingApproverInvites: async (workshopId: string) => {
+			await db
+				.delete(invites)
+				.where(
+					and(
+						eq(invites.workshopId, workshopId),
+						eq(invites.role, 'approver'),
+						isNull(invites.acceptedAt)
+					)
+				);
 		},
 		deleteMembership: async (workshopId: string, userId: string) => {
 			const removed = await db
@@ -95,7 +216,7 @@ function writeQueries(db: Db) {
 }
 
 function queries(db: Db) {
-	return { ...readQueries(db), ...writeQueries(db) };
+	return { ...readQueries(db), ...memberReads(db), ...memberLists(db), ...writeQueries(db) };
 }
 
 export type InviteQueries = ReturnType<typeof queries>;

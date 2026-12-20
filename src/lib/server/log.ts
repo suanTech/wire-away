@@ -1,11 +1,4 @@
-export type InviteEmailFailed = {
-	event: 'invite_email_failed';
-	inviteId: string;
-	workshopId: string;
-	errorName: string;
-};
-
-export type Log = (entry: InviteEmailFailed) => void;
+import type { Log } from './invites/service.ts';
 
 export const log: Log = (entry) => {
 	console.error(

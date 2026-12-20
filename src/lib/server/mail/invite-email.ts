@@ -3,7 +3,7 @@ import type { Mail } from './port.ts';
 
 type InviteEmailInput = {
 	to: string;
-	inviterName: string;
+	inviterName?: string;
 	workshopName: string;
 	signInUrl: string;
 };
@@ -20,11 +20,13 @@ function stripControls(value: string) {
 }
 
 export function inviteEmail(input: InviteEmailInput): Mail {
-	const inviter = stripControls(input.inviterName).trim() || 'A colleague';
+	const inviter = stripControls(input.inviterName ?? '').trim();
 	const workshop = stripControls(input.workshopName).trim() || 'a workshop';
-	const subject = `${inviter} invited you to ${workshop} on Wire Away`.slice(0, maxSubjectLength);
+	const lead = inviter ? `${inviter} invited you` : "You've been invited";
+	const leadHtml = inviter ? html`<b>${inviter}</b> invited you` : html`You've been invited`;
+	const subject = `${lead} to ${workshop} on Wire Away`.slice(0, maxSubjectLength);
 	const text = [
-		`${inviter} invited you to ${workshop} on Wire Away.`,
+		`${lead} to ${workshop} on Wire Away.`,
 		'',
 		`Sign in with Google using ${input.to}:`,
 		input.signInUrl,
@@ -36,9 +38,7 @@ export function inviteEmail(input: InviteEmailInput): Mail {
 				style="margin:0;padding:24px;background:#FBFAF7;color:#1B2C4A;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5"
 			>
 				<div style="max-width:480px;margin:0 auto">
-					<p style="margin:0 0 16px">
-						<b>${inviter}</b> invited you to <b>${workshop}</b> on Wire Away.
-					</p>
+					<p style="margin:0 0 16px">${leadHtml} to <b>${workshop}</b> on Wire Away.</p>
 					<p style="margin:0 0 24px">
 						<a
 							href="${input.signInUrl}"
@@ -50,6 +50,6 @@ export function inviteEmail(input: InviteEmailInput): Mail {
 					<p style="margin:0;color:#566175;font-size:13px">${input.signInUrl}</p>
 				</div>
 			</body>
-		</html> `;
-	return { to: input.to, subject, text, html: body };
+		</html>`;
+	return { to: input.to, subject, text, html: body.value };
 }

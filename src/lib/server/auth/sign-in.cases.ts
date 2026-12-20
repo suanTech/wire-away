@@ -3,8 +3,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '#lib/server/db/client.ts';
 import * as s from '#lib/server/db/schema.ts';
 import { one } from '#lib/server/db/test-db.ts';
+import { seedInvite } from '#lib/server/db/test-seed.ts';
 import { createInviteService, type InviteService } from '#lib/server/invites/service.ts';
 import { createInviteStore } from '#lib/server/invites/store.ts';
+import { testDeps } from '#lib/server/invites/test-deps.ts';
 import type { Auth } from './auth';
 import { createTestAuth } from './test-auth';
 
@@ -22,7 +24,7 @@ export function describeSignIn(label: string, open: () => Promise<Opened>, trans
 
 		beforeAll(async () => {
 			({ db, reset, close } = await open());
-			invites = createInviteService(createInviteStore(db));
+			invites = createInviteService(createInviteStore(db), testDeps().deps);
 			({ auth, signInWithGoogle, sessionHeaders } = createTestAuth(db, invites, {
 				transaction
 			}));
@@ -42,7 +44,7 @@ export function describeSignIn(label: string, open: () => Promise<Opened>, trans
 
 		it('rejects an uninvited Google account without creating a user', async () => {
 			const workshop = await seedWorkshop();
-			await invites.invite({
+			await seedInvite(db, {
 				workshopId: workshop.id,
 				email: 'invited@example.com',
 				role: 'reviewer'
@@ -59,7 +61,7 @@ export function describeSignIn(label: string, open: () => Promise<Opened>, trans
 
 		it('rejects an invited email that Google has not verified', async () => {
 			const workshop = await seedWorkshop();
-			await invites.invite({
+			await seedInvite(db, {
 				workshopId: workshop.id,
 				email: 'invited@example.com',
 				role: 'reviewer'
@@ -73,7 +75,7 @@ export function describeSignIn(label: string, open: () => Promise<Opened>, trans
 
 		it('creates the user, membership and session for an invited email and accepts the invite', async () => {
 			const workshop = await seedWorkshop();
-			const invite = await invites.invite({
+			const invite = await seedInvite(db, {
 				workshopId: workshop.id,
 				email: 'approver@example.com',
 				role: 'approver'
@@ -103,8 +105,8 @@ export function describeSignIn(label: string, open: () => Promise<Opened>, trans
 		it('creates memberships for every workshop that invited the email', async () => {
 			const first = await seedWorkshop('First');
 			const second = await seedWorkshop('Second');
-			await invites.invite({ workshopId: first.id, email: 'both@example.com', role: 'reviewer' });
-			await invites.invite({ workshopId: second.id, email: 'both@example.com', role: 'approver' });
+			await seedInvite(db, { workshopId: first.id, email: 'both@example.com', role: 'reviewer' });
+			await seedInvite(db, { workshopId: second.id, email: 'both@example.com', role: 'approver' });
 
 			await signInWithGoogle('both@example.com');
 
@@ -119,7 +121,7 @@ export function describeSignIn(label: string, open: () => Promise<Opened>, trans
 
 		it('signs a returning user in again without duplicating the user or membership', async () => {
 			const workshop = await seedWorkshop();
-			await invites.invite({
+			await seedInvite(db, {
 				workshopId: workshop.id,
 				email: 'again@example.com',
 				role: 'reviewer'
@@ -138,7 +140,7 @@ export function describeSignIn(label: string, open: () => Promise<Opened>, trans
 
 		it('matches invites to Google emails case-insensitively', async () => {
 			const workshop = await seedWorkshop();
-			const invite = await invites.invite({
+			const invite = await seedInvite(db, {
 				workshopId: workshop.id,
 				email: '  Mixed.Case@Example.COM ',
 				role: 'reviewer'
@@ -157,7 +159,7 @@ export function describeSignIn(label: string, open: () => Promise<Opened>, trans
 
 		it('refuses a session to a removed user and drops the old one', async () => {
 			const workshop = await seedWorkshop();
-			await invites.invite({
+			await seedInvite(db, {
 				workshopId: workshop.id,
 				email: 'removed@example.com',
 				role: 'reviewer'
@@ -179,14 +181,14 @@ export function describeSignIn(label: string, open: () => Promise<Opened>, trans
 
 		it('lets a removed user back in after a new invite and keeps the same user row', async () => {
 			const workshop = await seedWorkshop();
-			await invites.invite({
+			await seedInvite(db, {
 				workshopId: workshop.id,
 				email: 'back@example.com',
 				role: 'reviewer'
 			});
 			const first = await signInWithGoogle('back@example.com');
 			await invites.removeMember(workshop.id, one(await db.select().from(s.users)).id);
-			await invites.invite({
+			await seedInvite(db, {
 				workshopId: workshop.id,
 				email: 'back@example.com',
 				role: 'approver'
@@ -236,7 +238,7 @@ export function describeSignIn(label: string, open: () => Promise<Opened>, trans
 
 		it('leaves no usable session once membership is removed without deleting sessions', async () => {
 			const workshop = await seedWorkshop();
-			await invites.invite({
+			await seedInvite(db, {
 				workshopId: workshop.id,
 				email: 'gone@example.com',
 				role: 'reviewer'
@@ -257,7 +259,7 @@ export function describeSignIn(label: string, open: () => Promise<Opened>, trans
 
 		it('refuses a second Google account for a user that already has one', async () => {
 			const workshop = await seedWorkshop();
-			await invites.invite({
+			await seedInvite(db, {
 				workshopId: workshop.id,
 				email: 'bound@example.com',
 				role: 'reviewer'
@@ -297,7 +299,7 @@ export function describeSignIn(label: string, open: () => Promise<Opened>, trans
 
 		it('never syncs the stored email from Google and releases the sub on removal', async () => {
 			const workshop = await seedWorkshop();
-			await invites.invite({ workshopId: workshop.id, email: 'old@example.com', role: 'reviewer' });
+			await seedInvite(db, { workshopId: workshop.id, email: 'old@example.com', role: 'reviewer' });
 			const first = await signInWithGoogle('old@example.com', { sub: 'sub-a' });
 			const oldUser = one(await db.select().from(s.users));
 
@@ -311,7 +313,7 @@ export function describeSignIn(label: string, open: () => Promise<Opened>, trans
 			const refused = await signInWithGoogle('changed@example.com', { sub: 'sub-a' });
 			expect(refused.data).toBeNull();
 
-			await invites.invite({
+			await seedInvite(db, {
 				workshopId: workshop.id,
 				email: 'changed@example.com',
 				role: 'reviewer'
@@ -327,10 +329,10 @@ export function describeSignIn(label: string, open: () => Promise<Opened>, trans
 		it('accepts an invite to another workshop the next time an existing user signs in', async () => {
 			const first = await seedWorkshop('First');
 			const second = await seedWorkshop('Second');
-			await invites.invite({ workshopId: first.id, email: 'grow@example.com', role: 'reviewer' });
+			await seedInvite(db, { workshopId: first.id, email: 'grow@example.com', role: 'reviewer' });
 			await signInWithGoogle('grow@example.com');
 
-			await invites.invite({ workshopId: second.id, email: 'grow@example.com', role: 'approver' });
+			await seedInvite(db, { workshopId: second.id, email: 'grow@example.com', role: 'approver' });
 			await signInWithGoogle('grow@example.com');
 
 			const rows = await db.select({ workshopId: s.memberships.workshopId }).from(s.memberships);
