@@ -26,7 +26,7 @@ export const actions = {
 	},
 	invite: async ({ request, locals }) => {
 		const actor = requireActor(locals);
-		const parsed = await parseForm(request, inviteSchema);
+		const parsed = await parseForm(request, inviteSchema, ['role']);
 		if (!parsed.ok) {
 			return fail(400, { errors: parsed.errors, values: parsed.values });
 		}
@@ -42,7 +42,10 @@ export const actions = {
 			};
 		} catch (error) {
 			if (error instanceof MemberError) {
-				return fail(statusOf[error.code], { message: error.message, values: parsed.data });
+				return fail(statusOf[error.code], {
+					message: error.message,
+					values: { role: parsed.data.role }
+				});
 			}
 			throw error;
 		}

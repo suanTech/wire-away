@@ -5,10 +5,16 @@ import type { PageProps } from './$types';
 
 type Problem = 'no-access' | 'retry' | null;
 
+const refused = 'refused.person@example.com';
+
 function html(problem: Problem) {
-	return render(Page, {
-		props: { data: { user: null, problem } as PageProps['data'], form: null, params: {} }
-	}).body;
+	const data = {
+		user: null,
+		problem,
+		email: refused,
+		address: refused
+	} as unknown as PageProps['data'];
+	return render(Page, { props: { data, form: { email: refused }, params: {} } as never }).body;
 }
 
 describe('sign-in page', () => {
@@ -40,6 +46,7 @@ describe('sign-in page', () => {
 		expect(body).toMatch(/role="alert"/);
 		expect(body).toContain('No access yet.');
 		expect(body).toContain("That Google account isn't invited to a workshop.");
+		expect(body).not.toContain(refused);
 		expect(body).not.toMatch(/[\w.+-]+@[\w-]+\.[\w.]+/);
 	});
 

@@ -102,12 +102,12 @@ describe('root layout', () => {
 	it('renders a field error inside the dialog', () => {
 		const body = html('/?sheet=people', approverPeople, {
 			errors: { email: 'Enter a valid email address.' },
-			values: { email: 'nope', role: 'reviewer' }
+			values: { role: 'approver' }
 		});
 		const dialog = body.slice(body.indexOf('<dialog'), body.indexOf('</dialog>'));
 
 		expect(dialog).toContain('Enter a valid email address.');
-		expect(dialog).toContain('value="nope"');
+		expect(dialog).toContain('<option value="approver" selected');
 	});
 
 	it('says when the invite was saved but the email did not send', () => {

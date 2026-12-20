@@ -22,10 +22,11 @@ function readValues(form: FormData) {
 
 export async function parseForm<Schema extends z.ZodType>(
 	request: Request,
-	schema: Schema
+	schema: Schema,
+	echo: readonly string[] = []
 ): Promise<ParsedForm<z.output<Schema>>> {
-	const values = readValues(await request.formData());
-	const result = schema.safeParse(values);
+	const submitted = readValues(await request.formData());
+	const result = schema.safeParse(submitted);
 	if (result.success) {
 		return { ok: true, data: result.data };
 	}
@@ -33,6 +34,13 @@ export async function parseForm<Schema extends z.ZodType>(
 	for (const issue of result.error.issues) {
 		const field = String(issue.path[0] ?? 'form');
 		errors[field] ??= issue.message;
+	}
+	const values: Record<string, string> = {};
+	for (const field of echo) {
+		const value = submitted[field];
+		if (value !== undefined) {
+			values[field] = value;
+		}
 	}
 	return { ok: false, errors, values };
 }

@@ -20,13 +20,27 @@ describe('parseForm', () => {
 	});
 
 	it('returns field errors and the submitted values', async () => {
-		const result = await parseForm(post({ email: 'nope', role: 'admin' }), schema);
+		const result = await parseForm(post({ email: 'nope', role: 'admin' }), schema, ['role']);
 
 		expect(result).toStrictEqual({
 			ok: false,
 			errors: { email: 'Bad.', role: 'Choose a role.' },
-			values: { email: 'nope', role: 'admin' }
+			values: { role: 'admin' }
 		});
+	});
+
+	it('does not echo the email or any other field back unless it is listed', async () => {
+		const bad = post({ email: 'secret@nope', role: 'admin', note: 'private' });
+
+		const none = await parseForm(bad, schema);
+		const listed = await parseForm(
+			post({ email: 'secret@nope', role: 'admin', note: 'private' }),
+			schema,
+			['role']
+		);
+
+		expect(none).toMatchObject({ ok: false, values: {} });
+		expect(JSON.stringify([none, listed])).not.toMatch(/secret@nope|private/);
 	});
 
 	it('rejects an email over 254 characters', async () => {
