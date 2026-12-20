@@ -104,6 +104,22 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: wireaway
+          POSTGRES_PASSWORD: wireaway
+          POSTGRES_DB: wireaway_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wireaway -d wireaway_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://wireaway:wireaway@localhost:5432/wireaway_test
     steps:
       - uses: actions/checkout@v4
         with:

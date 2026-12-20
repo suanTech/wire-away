@@ -16,6 +16,9 @@
 		"eslint.config.js",
 		"drizzle.config.ts",
 		"eslint",
-		"scripts/ci"
+		"scripts/ci",
+		"scripts/invite.ts",
+		"scripts/workshop-create.ts",
+		"scripts/member-remove.ts"
 	]
 }

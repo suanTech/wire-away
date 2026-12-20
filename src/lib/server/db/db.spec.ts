@@ -81,7 +81,7 @@ describe('database', () => {
 	beforeEach(async () => {
 		workshop = one(await db.insert(s.workshops).values({ name: 'Shop' }).returning());
 		user = one(
-			await db.insert(s.users).values({ email: 'Alex@Example.com', name: 'Alex' }).returning()
+			await db.insert(s.users).values({ email: 'alex@example.com', name: 'Alex' }).returning()
 		);
 		await db
 			.insert(s.memberships)
@@ -514,9 +514,9 @@ describe('database', () => {
 	});
 
 	describe('uniques', () => {
-		it('rejects duplicate emails regardless of case', async () => {
+		it('rejects duplicate emails', async () => {
 			expect(
-				await constraintOf(db.insert(s.users).values({ email: 'alex@example.COM', name: 'Other' }))
+				await constraintOf(db.insert(s.users).values({ email: 'alex@example.com', name: 'Other' }))
 			).toBe('users_email_lower_key');
 		});
 
@@ -553,6 +553,12 @@ describe('database', () => {
 				)
 			).toBe('memberships_user_id_workshop_id_pk');
 		});
+	});
+
+	it('rejects a mixed-case user email written straight to the table', async () => {
+		expect(
+			await constraintOf(db.insert(s.users).values({ email: 'Mixed@Example.com', name: 'Mixed' }))
+		).toBe('users_email_lowercase');
 	});
 
 	it('keeps decisions of other jobs when one job is deleted', async () => {

@@ -7,28 +7,27 @@ import svelte from 'eslint-plugin-svelte';
 import { defineConfig, includeIgnoreFile } from 'eslint/config';
 import globals from 'globals';
 import ts from 'typescript-eslint';
+import { boundaries } from './eslint/boundaries.ts';
 import noComments from './eslint/rules/no-comments.ts';
+import importBoundaries from './eslint/rules/import-boundaries.ts';
+import noDynamicImport from './eslint/rules/no-dynamic-import.ts';
 
-const local = { rules: { 'no-comments': noComments } };
+const local = {
+	rules: {
+		'no-comments': noComments,
+		'no-dynamic-import': noDynamicImport,
+		'import-boundaries': importBoundaries
+	}
+};
 
-const testFiles = ['**/*.{spec,test}.{js,ts}'];
-const dbClientModules = [
-	'$lib/server/db',
-	'$lib/server/db/*',
-	'**/server/db',
-	'**/server/db/*',
-	'drizzle-orm',
-	'drizzle-orm/*',
-	'postgres',
-	'@electric-sql/pglite',
-	'@electric-sql/pglite/*'
-];
-
+const testFiles = ['**/*.{spec,test}.{js,ts}', '**/*.cases.ts'];
 const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
-	{ ignores: ['scripts/*', '!scripts/ci/', 'docs/**', 'prototype/**', 'tmp/**', 'drizzle/**'] },
+	{
+		ignores: ['docs/**', 'prototype/**', 'tmp/**', 'drizzle/**']
+	},
 	js.configs.recommended,
 	ts.configs.strictTypeChecked,
 	svelte.configs.recommended,
@@ -57,6 +56,12 @@ export default defineConfig(
 		files: ['**/*.{js,mjs,cjs,ts,mts,cts,svelte}'],
 		plugins: { local },
 		rules: { 'local/no-comments': 'error' }
+	},
+	{
+		files: ['src/**/*.{ts,js,svelte}', 'scripts/**/*.{ts,js,mjs,cjs}'],
+		ignores: testFiles,
+		plugins: { local },
+		rules: { 'local/no-dynamic-import': 'error' }
 	},
 	comments.recommended,
 	{
@@ -111,22 +116,30 @@ export default defineConfig(
 			]
 		}
 	},
+	...boundaries,
 	{
-		files: ['src/**/*.{ts,svelte}', 'eslint/**/*.ts', 'scripts/ci/**/*.ts'],
-		ignores: ['src/lib/server/db/**', ...testFiles],
-		rules: {
-			'no-restricted-imports': [
-				'error',
-				{
-					patterns: [
-						{
-							group: dbClientModules,
-							message: 'Only src/lib/server/db/** may import the database client.'
-						}
-					]
-				}
-			]
-		}
+		files: ['scripts/test-extraction.mjs'],
+		extends: [ts.configs.disableTypeChecked],
+		languageOptions: { parserOptions: { projectService: false } },
+		rules: Object.fromEntries(
+			[
+				'local/no-comments',
+				'curly',
+				'eqeqeq',
+				'no-console',
+				'no-else-return',
+				'object-shorthand',
+				'prefer-template',
+				'no-nested-ternary',
+				'max-lines-per-function',
+				'max-depth',
+				'max-params',
+				'complexity',
+				'max-lines',
+				'no-restricted-syntax',
+				'preserve-caught-error'
+			].map((rule) => [rule, 'off'])
+		)
 	},
 	{
 		files: ['**/*.svelte'],
@@ -138,7 +151,7 @@ export default defineConfig(
 		}
 	},
 	{
-		files: ['drizzle.config.ts', 'scripts/**', 'src/env.ts'],
+		files: ['drizzle.config.ts', 'vite.config.ts', 'scripts/**', 'src/env.ts'],
 		rules: { 'no-restricted-syntax': 'off' }
 	},
 	{
@@ -161,6 +174,36 @@ export default defineConfig(
 			'vitest/prefer-strict-equal': 'error',
 			'max-lines-per-function': 'off',
 			'max-lines': 'off'
+		}
+	},
+	{
+		files: ['src/lib/server/auth/auth.ts'],
+		rules: {
+			'no-restricted-syntax': [
+				'error',
+				{
+					selector:
+						'Property[key.name=/^(allowDifferentEmails|updateUserInfoOnLink|overrideUserInfoOnSignIn)$/]',
+					message: 'These options let a sign-in change which user a Google account belongs to.'
+				},
+				{
+					selector: "Property[key.name='trustedProviders'] > ArrayExpression[elements.length>0]",
+					message: 'No provider may link to an existing user implicitly.'
+				}
+			]
+		}
+	},
+	{
+		files: ['**/*.spec.ts', '**/*.cases.ts'],
+		rules: {
+			'no-restricted-syntax': [
+				'error',
+				{
+					selector:
+						"CallExpression[callee.property.name='delete']:matches([arguments.0.name='sessions'], [arguments.0.property.name='sessions'])",
+					message: 'Revoke sessions through removeMember or revokeSessions, not by deleting rows.'
+				}
+			]
 		}
 	},
 	{

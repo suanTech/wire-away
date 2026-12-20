@@ -1,5 +1,12 @@
+import type { Session, User } from 'better-auth';
+
 declare global {
-	namespace App {}
+	namespace App {
+		interface Locals {
+			user: User | null;
+			session: Session | null;
+		}
+	}
 }
 
 export {};
