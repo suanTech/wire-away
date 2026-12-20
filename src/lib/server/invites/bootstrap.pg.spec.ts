@@ -21,6 +21,7 @@ describe.runIf(url !== '')('bootstrap on real Postgres', () => {
 
 	beforeAll(async () => {
 		({ db, reset, close } = await openPgTestDb(url, ci));
+		await reset();
 	});
 
 	afterEach(async () => {

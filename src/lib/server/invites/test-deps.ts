@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import type { Mail, Mailer } from '#lib/server/mail/port.ts';
 import type { InviteDeps, Log } from './service.ts';
 
-export const testSignInUrl = 'https://app.example.com/sign-in';
+const testSignInUrl = 'https://app.example.com/sign-in';
 
 export function testDeps() {
 	const sent: Mail[] = [];

@@ -1,4 +1,4 @@
-export type Role = 'reviewer' | 'approver';
+type Role = 'reviewer' | 'approver';
 
 export type People =
 	| {

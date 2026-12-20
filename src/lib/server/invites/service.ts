@@ -15,7 +15,7 @@ export class MemberError extends Error {
 	}
 }
 
-export type InviteLogEntry = {
+type InviteLogEntry = {
 	event: 'invite_email_failed';
 	inviteId: string;
 	workshopId: string;
@@ -33,7 +33,7 @@ type CommittedInvite = {
 	inviterName: string | undefined;
 };
 
-export type EmailStatus = 'sent' | 'failed';
+type EmailStatus = 'sent' | 'failed';
 
 function normalizeEmail(email: string) {
 	return email.trim().toLowerCase();

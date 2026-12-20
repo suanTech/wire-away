@@ -68,7 +68,7 @@ function only(files: string[], restrictions: Restriction[], ignores: string[] = 
 	return { files, ignores, rules: { 'no-restricted-syntax': ['error', ...restrictions] } };
 }
 
-export const consoleAllowed: Linter.Config = {
+const consoleAllowed: Linter.Config = {
 	files: ['scripts/**', 'src/lib/server/log.ts', 'src/lib/server/mail/console.ts'],
 	rules: { 'no-console': 'off' }
 };

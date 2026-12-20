@@ -7,6 +7,7 @@
 	import MemberRow from '#lib/ui/MemberRow.svelte';
 	import Notice from '#lib/ui/Notice.svelte';
 	import Pill from '#lib/ui/Pill.svelte';
+	import Row from '#lib/ui/Row.svelte';
 	import Select from '#lib/ui/Select.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import Stack from '#lib/ui/Stack.svelte';
@@ -55,11 +56,13 @@
 				<Stack gap="xs">
 					<Text tone="muted" size="xs" mono>Waiting to join ({people.pending.length})</Text>
 					{#each people.pending as invite (invite.email)}
-						<Stack gap="xs">
-							<Text size="m">{invite.email}</Text>
+						<Row justify="between" wrap>
+							<Stack gap="xs">
+								<Text size="m">{invite.email}</Text>
+								<Text tone="muted" size="xs" mono>Invited {invite.invited}</Text>
+							</Stack>
 							<Pill tone="quiet">{invite.role === 'approver' ? 'Approver' : 'Reviewer'}</Pill>
-							<Text tone="muted" size="xs" mono>Invited {invite.invited}</Text>
-						</Stack>
+						</Row>
 					{/each}
 				</Stack>
 				<form method="POST" action="/?sheet=people&/invite" use:enhance={keepFieldsOnFailure}>

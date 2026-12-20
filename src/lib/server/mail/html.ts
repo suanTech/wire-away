@@ -6,7 +6,7 @@ const entities: Record<string, string> = {
 	"'": '&#39;'
 };
 
-export function escapeHtml(value: string) {
+function escapeHtml(value: string) {
 	return value.replace(/[&<>"']/g, (char) => entities[char] ?? char);
 }
 
