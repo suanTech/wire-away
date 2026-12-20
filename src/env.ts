@@ -7,5 +7,7 @@ export const variables = defineEnvVars({
 	BETTER_AUTH_SECRET: { schema: optional },
 	BETTER_AUTH_URL: { schema: optional },
 	GOOGLE_CLIENT_ID: { schema: optional },
-	GOOGLE_CLIENT_SECRET: { schema: optional }
+	GOOGLE_CLIENT_SECRET: { schema: optional },
+	RESEND_API_KEY: { schema: optional },
+	MAIL_FROM: { schema: optional }
 });

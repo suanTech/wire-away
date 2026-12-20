@@ -159,7 +159,7 @@ export default defineConfig(
 		rules: { 'no-restricted-syntax': 'off' }
 	},
 	{
-		files: ['scripts/**'],
+		files: ['scripts/**', 'src/lib/server/log.ts', 'src/lib/server/mail/console.ts'],
 		rules: { 'no-console': 'off' }
 	},
 	{
