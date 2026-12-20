@@ -22,7 +22,9 @@ type InviteLogEntry = {
 	errorName: string;
 };
 
-export type Log = (entry: InviteLogEntry) => void;
+type UnhandledLogEntry = { event: 'unhandled'; errorName: string; code: string };
+
+export type Log = (entry: InviteLogEntry | UnhandledLogEntry) => void;
 
 export type InviteDeps = { mailer: Mailer; signInUrl: string; log: Log };
 
