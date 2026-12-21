@@ -12,7 +12,7 @@ Scripts may only import `zod`, Node built-ins and `src/lib/server/cli.ts`, which
 
 ## UI
 
-All styling lives in `src/lib/ui/`: `tokens.css`, `Theme.svelte` and scoped-style components with variants as props. There is no Tailwind. The only exception is the email template, `src/lib/server/mail/invite-email.ts`, which needs inline CSS. The People and account sheets are driven by the URL (`?sheet=account`, `?sheet=people`), so they work without JavaScript. Their forms post to actions on the root route.
+All styling lives in `src/lib/ui/`: `tokens.css`, `Theme.svelte` and scoped-style components with variants as props. There is no Tailwind. The only exception is the email template, `src/lib/server/mail/invite-email.ts`, which needs inline CSS. The Members and account sheets are driven by the URL (`?sheet=account`, `?sheet=members`), so they work without JavaScript. Their forms post to actions on the root route.
 
 ## Workshop isolation
 
@@ -30,7 +30,7 @@ A Google account can only create a user when a pending invite exists for its ver
 
 ## Invites and members
 
-- Approvers invite people from the People sheet (avatar, then "People in this workshop"). Inviting saves the invite and then emails a link to the sign-in page. The email carries no token.
+- Approvers invite people from the Members sheet (avatar, then "Members in this workshop"). Inviting saves the invite and then emails a link to the sign-in page. The email carries no token.
 - If the send fails the invite is kept, and submitting the form again re-sends it.
 - Every member sees the member list. Only approvers see pending invites and the invite form.
 - A person belongs to one workshop in v1. The sheet and the invite action refuse when someone is in several, and an address that belongs to another workshop cannot be invited.

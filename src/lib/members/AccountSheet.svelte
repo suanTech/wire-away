@@ -7,28 +7,28 @@
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import Stack from '#lib/ui/Stack.svelte';
 	import Text from '#lib/ui/Text.svelte';
-	import type { People } from './types.ts';
+	import type { WorkshopMembers } from './types.ts';
 
 	type Props = {
 		user: { name: string; email: string };
-		people: People | null;
+		workshop: WorkshopMembers | null;
 		closeHref: ResolvedPathname;
 	};
 
-	let { user, people, closeHref }: Props = $props();
+	let { user, workshop, closeHref }: Props = $props();
 
-	function labelOf(value: People | null) {
+	function labelOf(value: WorkshopMembers | null) {
 		if (value?.state !== 'ready') {
 			return null;
 		}
 		return value.role === 'approver' ? 'Approver' : 'Reviewer';
 	}
 
-	const roleLabel = $derived(labelOf(people));
+	const roleLabel = $derived(labelOf(workshop));
 </script>
 
 <Sheet
-	kicker={people?.state === 'ready' ? people.workshopName : 'Your workshop'}
+	kicker={workshop?.state === 'ready' ? workshop.workshopName : 'Your workshop'}
 	title={user.name}
 	{closeHref}
 >
@@ -41,10 +41,10 @@
 		<Text tone="muted" size="m">{user.email}{roleLabel ? ` · ${roleLabel}` : ''}</Text>
 		<MenuList>
 			<MenuItem
-				href={resolve('/?sheet=people')}
-				count={people?.state === 'ready' ? people.members.length : undefined}
+				href={resolve('/?sheet=members')}
+				count={workshop?.state === 'ready' ? workshop.members.length : undefined}
 			>
-				People in this workshop
+				Members in this workshop
 			</MenuItem>
 		</MenuList>
 	</Stack>

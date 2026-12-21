@@ -1,7 +1,7 @@
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { People } from '#lib/people/types.ts';
+import type { WorkshopMembers } from '#lib/members/types.ts';
 import Layout from './+layout.svelte';
 
 const state = vi.hoisted(() => {
@@ -13,7 +13,7 @@ vi.mock('$app/state', () => state);
 
 const user = { name: 'Ada Boss', email: 'boss@example.com' };
 
-const approverPeople: People = {
+const approverWorkshop: WorkshopMembers = {
 	state: 'ready',
 	workshopName: 'Acme Panels',
 	role: 'approver',
@@ -24,13 +24,18 @@ const approverPeople: People = {
 	pending: [{ email: 'waiting@example.com', role: 'reviewer', invited: '2026-12-01' }]
 };
 
-const reviewerPeople: People = { ...approverPeople, role: 'reviewer', pending: [] };
+const reviewerWorkshop: WorkshopMembers = { ...approverWorkshop, role: 'reviewer', pending: [] };
 
-function html(path: string, people: People | null, form: unknown = null, signedIn = true) {
+function html(
+	path: string,
+	workshop: WorkshopMembers | null,
+	form: unknown = null,
+	signedIn = true
+) {
 	state.page.url = new URL(path, 'http://localhost:5173');
 	state.page.form = form;
 	const children = createRawSnippet(() => ({ render: () => '<main>child page</main>' }));
-	const data = { user: signedIn ? user : null, people };
+	const data = { user: signedIn ? user : null, workshop };
 	return render(Layout, { props: { data, children } as never }).body.replaceAll('&amp;', '&');
 }
 
@@ -48,29 +53,29 @@ describe('root layout', () => {
 	});
 
 	it('ignores an unknown sheet value', () => {
-		expect(html('/?sheet=other', approverPeople)).not.toContain('<dialog');
+		expect(html('/?sheet=other', approverWorkshop)).not.toContain('<dialog');
 	});
 
 	it('renders no top bar or sheet for a signed-out visitor', () => {
-		const body = html('/?sheet=people', null, null, false);
+		const body = html('/?sheet=members', null, null, false);
 
 		expect(body).not.toContain('<dialog');
 		expect(body).not.toContain('sheet=account');
 	});
 
-	it('opens the account sheet with a link to People and a sign-out form', () => {
-		const body = html('/?sheet=account', approverPeople);
+	it('opens the account sheet with a link to Members and a sign-out form', () => {
+		const body = html('/?sheet=account', approverWorkshop);
 
 		expect(body).toContain('<dialog open');
 		expect(body).toContain('boss@example.com · Approver');
-		expect(body).toContain('href="/?sheet=people"');
-		expect(body).toContain('People in this workshop');
+		expect(body).toContain('href="/?sheet=members"');
+		expect(body).toContain('Members in this workshop');
 		expect(body).toMatch(/<form[^>]*method="POST"[^>]*action="\/\?\/signOut"/);
 		expect(body).toContain('href="/"');
 	});
 
-	it('renders the People sheet as an open dialog with the members and a plain close link', () => {
-		const body = html('/?sheet=people', reviewerPeople);
+	it('renders the Members sheet as an open dialog with the members and a plain close link', () => {
+		const body = html('/?sheet=members', reviewerWorkshop);
 
 		expect(body).toMatch(/<dialog open[^>]*aria-labelledby/);
 		expect(body).toContain('Rae Viewer');
@@ -81,17 +86,17 @@ describe('root layout', () => {
 	});
 
 	it('shows pending invites and the invite form to approvers, posting to the root action', () => {
-		const body = html('/?sheet=people', approverPeople);
+		const body = html('/?sheet=members', approverWorkshop);
 
 		expect(body).toContain('Waiting to join (1)');
 		expect(body).toContain('waiting@example.com');
-		expect(body).toMatch(/<form[^>]*method="POST"[^>]*action="\/\?sheet=people&\/invite"/);
+		expect(body).toMatch(/<form[^>]*method="POST"[^>]*action="\/\?sheet=members&\/invite"/);
 		expect(body).toContain('name="email"');
 		expect(body).toContain('name="role"');
 	});
 
 	it('hides pending invites and the invite form from reviewers', () => {
-		const body = html('/?sheet=people', reviewerPeople);
+		const body = html('/?sheet=members', reviewerWorkshop);
 
 		expect(body).not.toContain('Waiting to join');
 		expect(body).not.toContain('waiting@example.com');
@@ -100,7 +105,7 @@ describe('root layout', () => {
 	});
 
 	it('renders a field error inside the dialog', () => {
-		const body = html('/?sheet=people', approverPeople, {
+		const body = html('/?sheet=members', approverWorkshop, {
 			errors: { email: 'Enter a valid email address.' },
 			values: { role: 'approver' }
 		});
@@ -111,7 +116,7 @@ describe('root layout', () => {
 	});
 
 	it('says when the invite was saved but the email did not send', () => {
-		const body = html('/?sheet=people', approverPeople, {
+		const body = html('/?sheet=members', approverWorkshop, {
 			email: 'failed',
 			created: true,
 			address: 'new@example.com',
@@ -124,12 +129,12 @@ describe('root layout', () => {
 	});
 
 	it('confirms a sent invite and a resent one', () => {
-		const sent = html('/?sheet=people', approverPeople, {
+		const sent = html('/?sheet=members', approverWorkshop, {
 			email: 'sent',
 			created: true,
 			address: 'new@example.com'
 		});
-		const resent = html('/?sheet=people', approverPeople, {
+		const resent = html('/?sheet=members', approverWorkshop, {
 			email: 'sent',
 			created: false,
 			address: 'new@example.com'
@@ -140,7 +145,7 @@ describe('root layout', () => {
 	});
 
 	it('shows a refusal message in the sheet', () => {
-		const body = html('/?sheet=people', approverPeople, {
+		const body = html('/?sheet=members', approverWorkshop, {
 			message: 'Only approvers can invite people'
 		});
 
@@ -148,8 +153,8 @@ describe('root layout', () => {
 	});
 
 	it('explains when the person is in no workshop or in several', () => {
-		expect(html('/?sheet=people', { state: 'none' })).toContain("You're not in a workshop yet.");
-		expect(html('/?sheet=people', { state: 'many' })).toContain(
+		expect(html('/?sheet=members', { state: 'none' })).toContain("You're not in a workshop yet.");
+		expect(html('/?sheet=members', { state: 'many' })).toContain(
 			"You belong to more than one workshop, which isn't supported yet."
 		);
 	});

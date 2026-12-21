@@ -31,18 +31,18 @@ describe('root layout load', () => {
 	it('returns the user and does not touch members without a sheet', async () => {
 		expect(await run('/')).toStrictEqual({
 			user: { name: 'Ada', email: 'ada@example.com' },
-			people: null
+			workshop: null
 		});
-		expect(await run('/?sheet=bogus')).toMatchObject({ people: null });
+		expect(await run('/?sheet=bogus')).toMatchObject({ workshop: null });
 		expect(invites.membersOf).not.toHaveBeenCalled();
 	});
 
 	it('returns no user and loads nothing when signed out', async () => {
-		expect(await run('/?sheet=people', false)).toStrictEqual({ user: null, people: null });
+		expect(await run('/?sheet=members', false)).toStrictEqual({ user: null, workshop: null });
 		expect(invites.membersOf).not.toHaveBeenCalled();
 	});
 
-	it.each(['account', 'people'])('loads the members for the %s sheet', async (sheet) => {
+	it.each(['account', 'members'])('loads the members for the %s sheet', async (sheet) => {
 		invites.membersOf.mockResolvedValue({
 			workshop: { id: 'w', name: 'Acme' },
 			role: 'approver',
@@ -60,7 +60,7 @@ describe('root layout load', () => {
 		const data = await run(`/?sheet=${sheet}`);
 
 		expect(invites.membersOf).toHaveBeenCalledWith({ userId: 'u-1' });
-		expect(data.people).toStrictEqual({
+		expect(data.workshop).toStrictEqual({
 			state: 'ready',
 			workshopName: 'Acme',
 			role: 'approver',
@@ -73,13 +73,13 @@ describe('root layout load', () => {
 		invites.membersOf.mockRejectedValueOnce(new MemberError('no_workshop', 'none'));
 		invites.membersOf.mockRejectedValueOnce(new MemberError('many_workshops', 'many'));
 
-		expect((await run('/?sheet=people')).people).toStrictEqual({ state: 'none' });
-		expect((await run('/?sheet=people')).people).toStrictEqual({ state: 'many' });
+		expect((await run('/?sheet=members')).workshop).toStrictEqual({ state: 'none' });
+		expect((await run('/?sheet=members')).workshop).toStrictEqual({ state: 'many' });
 	});
 
 	it('lets unexpected errors through', async () => {
 		invites.membersOf.mockRejectedValueOnce(new Error('boom'));
 
-		await expect(run('/?sheet=people')).rejects.toThrow('boom');
+		await expect(run('/?sheet=members')).rejects.toThrow('boom');
 	});
 });

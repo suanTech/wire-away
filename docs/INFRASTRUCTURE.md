@@ -70,7 +70,7 @@ Done by hand in [Google Cloud Console](https://console.cloud.google.com/) (once 
 4. Add **Authorised redirect URIs**: `<BETTER_AUTH_URL>/api/auth/callback/google` (e.g. `http://localhost:5173/api/auth/callback/google`).
 5. Copy the client ID and secret into `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` locally, or on the server in production. Never commit them.
 
-Then run `pnpm db:migrate` and create the workshop with its first approver: `pnpm workshop:bootstrap "<workshop name or id>" <email>`. Later invites go through the People sheet.
+Then run `pnpm db:migrate` and create the workshop with its first approver: `pnpm workshop:bootstrap "<workshop name or id>" <email>`. Later invites go through the Members sheet.
 
 ### Email setup (Resend)
 

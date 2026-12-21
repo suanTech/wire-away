@@ -13,11 +13,11 @@
 	import Stack from '#lib/ui/Stack.svelte';
 	import Text from '#lib/ui/Text.svelte';
 	import { inviteOutcome, readInviteForm } from './invite-form.ts';
-	import type { People } from './types.ts';
+	import type { WorkshopMembers } from './types.ts';
 
-	type Props = { people: People | null; form: unknown; closeHref: ResolvedPathname };
+	type Props = { workshop: WorkshopMembers | null; form: unknown; closeHref: ResolvedPathname };
 
-	let { people, form, closeHref }: Props = $props();
+	let { workshop, form, closeHref }: Props = $props();
 
 	const result = $derived(readInviteForm(form));
 	const outcome = $derived(inviteOutcome(result));
@@ -37,25 +37,25 @@
 </script>
 
 <Sheet
-	kicker={people?.state === 'ready' ? people.workshopName : 'Your workshop'}
-	title="People"
+	kicker={workshop?.state === 'ready' ? workshop.workshopName : 'Your workshop'}
+	title="Members"
 	{closeHref}
 >
 	<Stack gap="m">
-		{#if people?.state === 'ready'}
+		{#if workshop?.state === 'ready'}
 			<Text tone="muted" size="m">
 				Reviewers check parts and send lists for approval. Approvers can also approve and invite
 				people. A workshop can have more than one approver.
 			</Text>
 			<div>
-				{#each people.members as member (member.email)}
+				{#each workshop.members as member (member.email)}
 					<MemberRow name={member.name} email={member.email} role={member.role} />
 				{/each}
 			</div>
-			{#if people.role === 'approver'}
+			{#if workshop.role === 'approver'}
 				<Stack gap="xs">
-					<Text tone="muted" size="xs" mono>Waiting to join ({people.pending.length})</Text>
-					{#each people.pending as invite (invite.email)}
+					<Text tone="muted" size="xs" mono>Waiting to join ({workshop.pending.length})</Text>
+					{#each workshop.pending as invite (invite.email)}
 						<Row justify="between" wrap>
 							<Stack gap="xs">
 								<Text size="m">{invite.email}</Text>
@@ -65,7 +65,7 @@
 						</Row>
 					{/each}
 				</Stack>
-				<form method="POST" action="/?sheet=people&/invite" use:enhance={keepFieldsOnFailure}>
+				<form method="POST" action="/?sheet=members&/invite" use:enhance={keepFieldsOnFailure}>
 					<Stack gap="m">
 						<Text tone="muted" size="xs" mono>Invite someone</Text>
 						<Field
@@ -91,7 +91,7 @@
 					</Stack>
 				</form>
 			{/if}
-		{:else if people?.state === 'many'}
+		{:else if workshop?.state === 'many'}
 			<Notice tone="need">You belong to more than one workshop, which isn't supported yet.</Notice>
 		{:else}
 			<Notice tone="info">You're not in a workshop yet.</Notice>

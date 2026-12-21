@@ -1,6 +1,6 @@
 type Role = 'reviewer' | 'approver';
 
-export type People =
+export type WorkshopMembers =
 	| {
 			state: 'ready';
 			workshopName: string;

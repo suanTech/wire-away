@@ -1,12 +1,12 @@
 import { requireActor, type Actor } from '#lib/server/auth/actor.ts';
 import { getInvites } from '#lib/server/invites/index.ts';
 import { MemberError } from '#lib/server/invites/service.ts';
-import type { People } from '#lib/people/types.ts';
+import type { WorkshopMembers } from '#lib/members/types.ts';
 import type { LayoutServerLoad } from './$types';
 
-const sheets = ['account', 'people'] as const;
+const sheets = ['account', 'members'] as const;
 
-async function loadPeople(actor: Actor): Promise<People> {
+async function loadWorkshopMembers(actor: Actor): Promise<WorkshopMembers> {
 	try {
 		const result = await getInvites().membersOf(actor);
 		return {
@@ -36,7 +36,7 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 	const requested = url.searchParams.get('sheet');
 	const sheet = sheets.find((name) => name === requested);
 	if (!user || sheet === undefined) {
-		return { user, people: null };
+		return { user, workshop: null };
 	}
-	return { user, people: await loadPeople(requireActor(locals)) };
+	return { user, workshop: await loadWorkshopMembers(requireActor(locals)) };
 };

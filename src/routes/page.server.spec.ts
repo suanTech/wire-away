@@ -79,7 +79,7 @@ describe('invite action', () => {
 	}
 
 	function post(userId: string | null, fields: Record<string, string>) {
-		const request = new Request('http://localhost:5173/?sheet=people&/invite', {
+		const request = new Request('http://localhost:5173/?sheet=members&/invite', {
 			method: 'POST',
 			body: new URLSearchParams(fields)
 		});

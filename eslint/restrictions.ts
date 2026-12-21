@@ -34,7 +34,7 @@ const onlyBootstrap: Restriction[] = [
 	{
 		selector:
 			'MemberExpression[property.name=/^(invite|membersOf)$/], Property[key.name=/^(invite|membersOf)$/]',
-		message: 'Scripts may only bootstrap the first approver. Invite through the People sheet.'
+		message: 'Scripts may only bootstrap the first approver. Invite through the Members sheet.'
 	}
 ];
 
