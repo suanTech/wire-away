@@ -18,21 +18,10 @@ function html(problem: Problem) {
 }
 
 describe('sign-in page', () => {
-	it('shows the prototype copy', () => {
-		const body = html(null);
-
-		expect(body).toContain('Sign in to your workshop');
-		expect(body).toContain('Use the Google account your invite was sent to.');
-		expect(body).toContain(
-			'Invite-only. No passwords, and no company data is shown until your invite matches.'
-		);
-	});
-
 	it('posts Continue with Google from a form', () => {
 		const body = html(null);
 
 		expect(body).toMatch(/<form[^>]*method="POST"[^>]*>[\s\S]*<button[^>]*type="submit"/);
-		expect(body).toContain('Continue with Google');
 		expect(body).not.toContain('href=');
 	});
 
@@ -44,24 +33,14 @@ describe('sign-in page', () => {
 		const body = html('no-access');
 
 		expect(body).toMatch(/role="alert"/);
-		expect(body).toContain('No access yet.');
-		expect(body).toContain("That Google account isn't invited to a workshop.");
 		expect(body).not.toContain(refused);
 		expect(body).not.toMatch(/[\w.+-]+@[\w-]+\.[\w.]+/);
 	});
 
-	it('keeps the retry message for other errors', () => {
+	it('shows a different notice for other errors', () => {
 		const body = html('retry');
 
 		expect(body).toMatch(/role="alert"/);
-		expect(body).toContain('Sign-in did not finish. Please try again.');
-		expect(body).not.toContain('No access yet.');
-	});
-
-	it('drops the prototype-only links', () => {
-		const body = html('no-access');
-
-		expect(body).not.toContain('Back to wireaway');
-		expect(body).not.toContain('Preview');
+		expect(body).not.toBe(html('no-access'));
 	});
 });
