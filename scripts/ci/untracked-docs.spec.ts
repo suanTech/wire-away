@@ -27,9 +27,9 @@ describe('trackedLocalDocs', () => {
 	});
 
 	it('leaves other docs alone', () => {
-		expect(
-			trackedLocalDocs(['docs/INFRASTRUCTURE.md', 'docs/plans.md', 'docs/TODO.md.bak'])
-		).toStrictEqual([]);
+		expect(trackedLocalDocs(['docs/MVP.md', 'docs/plans.md', 'docs/TODO.md.bak'])).toStrictEqual(
+			[]
+		);
 	});
 });
 

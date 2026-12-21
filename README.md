@@ -29,7 +29,20 @@ pnpm workshop:bootstrap "My Workshop" you@example.com
 pnpm dev
 ```
 
-Google sign-in needs an OAuth client: see [Sign-in setup](docs/INFRASTRUCTURE.md#sign-in-setup). Without `RESEND_API_KEY`, invite emails are printed to the console in development.
+### Google sign-in
+
+Sign-in needs a Google OAuth client. In [Google Cloud Console](https://console.cloud.google.com/):
+
+1. Open **APIs & Services > OAuth consent screen**, choose **External**, set the app name and support email, and keep the scopes to `openid`, `email` and `profile`. While the app is in testing, add the people who will sign in as test users.
+2. Open **Credentials > Create credentials > OAuth client ID**, type **Web application**.
+3. Add the authorised JavaScript origin `http://localhost:5173` and the redirect URI `http://localhost:5173/api/auth/callback/google`.
+4. Put the client ID and secret in `.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Never commit them.
+
+Also set in `.env`: `BETTER_AUTH_SECRET` (for example `openssl rand -base64 32`) and `BETTER_AUTH_URL` (`http://localhost:5173`). The app names any missing variable when a request needs it.
+
+### Email
+
+Invites are emailed. Without `RESEND_API_KEY`, outside production, they are printed to the dev server console, so no mail setup is needed locally. To send real mail, set `RESEND_API_KEY` and `MAIL_FROM` (for example `Wire Away <invites@your-domain>`), with the sending domain verified in [Resend](https://resend.com).
 
 ## Scripts
 
@@ -44,7 +57,5 @@ Google sign-in needs an OAuth client: see [Sign-in setup](docs/INFRASTRUCTURE.md
 
 ## Docs
 
-- [Architecture](docs/ARCHITECTURE.md): code layout, boundaries, sign-in and invite rules
-- [Development](docs/DEVELOPMENT.md): tests, migrations, lint rules and CI
-- [Infrastructure](docs/INFRASTRUCTURE.md): hosting, sign-in and email setup
+- [AGENTS.md](AGENTS.md): code layout, rules, checks and production decisions (for coding agents and contributors)
 - [MVP specification](docs/MVP.md)
