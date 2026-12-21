@@ -209,7 +209,7 @@ jobs:
           ref: ${{ github.event_name == 'issue_comment' && format('refs/pull/{0}/head', github.event.issue.number) || github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: suanTech/ai-review@v1
+      - uses: suanTech/ai-review@b959aada106ff90cbfda1a6c82816ac0a4b8d4a1
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           github_token: ${{ github.token }}
