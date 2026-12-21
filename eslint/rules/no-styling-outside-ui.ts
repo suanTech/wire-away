@@ -66,7 +66,11 @@ function isUnsafeLink(element: Loose) {
 		if (attribute.type === 'SvelteSpreadAttribute') {
 			return true;
 		}
-		if (attributeName(attribute) !== 'rel') {
+		const name = attributeName(attribute);
+		if (name === 'as') {
+			return !isLiteral(attribute) || staticText(attribute).toLowerCase().trim() === 'style';
+		}
+		if (name !== 'rel') {
 			return false;
 		}
 		return (
@@ -102,17 +106,90 @@ function setsStyleAttribute(node: Call) {
 	return ['class', 'style'].includes(nameArgument.value.toLowerCase());
 }
 
-function keyName(property: Member['property'], computed: boolean) {
+type KeyNode = Member['property'] & {
+	expressions?: unknown[];
+	quasis?: { value: { cooked?: string } }[];
+};
+
+function plainTemplate(property: KeyNode) {
+	if (property.type !== 'TemplateLiteral' || property.expressions?.length !== 0) {
+		return undefined;
+	}
+	return property.quasis?.[0]?.value.cooked;
+}
+
+function keyName(property: KeyNode, computed: boolean) {
 	const named = property.type === 'Identifier' && !computed ? property.name : undefined;
 	const literal =
 		property.type === 'Literal' && typeof property.value === 'string' ? property.value : undefined;
-	return styleMembers.has(named ?? literal ?? '');
+	return styleMembers.has(named ?? literal ?? plainTemplate(property) ?? '');
+}
+
+const styleMarkup = /<\s*(?:style|link)\b/i;
+
+function textOf(node: {
+	type: string;
+	value?: unknown;
+	quasis?: { value: { cooked?: string } }[];
+}) {
+	if (node.type === 'Literal' && typeof node.value === 'string') {
+		return node.value;
+	}
+	if (node.type === 'TemplateLiteral') {
+		return (node.quasis ?? []).map((quasi) => quasi.value.cooked ?? '').join('');
+	}
+	return '';
+}
+
+type Arg = { type: string; value?: unknown; quasis?: { value: { cooked?: string } }[] };
+
+function createsStyleElement(node: Call & { callee: { property?: { name?: string } } }) {
+	const method = node.callee.property?.name;
+	if (method === 'createElement' || method === 'createElementNS') {
+		const nameArgument = node.arguments[method === 'createElement' ? 0 : 1] as Arg | undefined;
+		return ['style', 'link'].includes(nameArgument ? textOf(nameArgument).toLowerCase() : '');
+	}
+	if (method === 'insertAdjacentHTML' || method === 'write' || method === 'writeln') {
+		return node.arguments.some((argument) => styleMarkup.test(textOf(argument)));
+	}
+	return false;
+}
+
+type ObjectArgument = {
+	type: string;
+	properties?: { key?: Member['property']; computed?: boolean }[];
+};
+
+function assignsStyleKeys(node: {
+	callee: { object?: { name?: string }; property?: { name?: string } };
+	arguments: ObjectArgument[];
+}) {
+	const { callee } = node;
+	if (callee.object?.name !== 'Object' || callee.property?.name !== 'assign') {
+		return false;
+	}
+	return node.arguments.some(
+		(argument) =>
+			argument.type === 'ObjectExpression' &&
+			(argument.properties ?? []).some(
+				(property) => property.key && keyName(property.key, property.computed ?? false)
+			)
+	);
 }
 
 function accessVisitors(report: (node: unknown, id: 'access') => void) {
 	return {
 		CallExpression(node: Call) {
-			if (setsStyleAttribute(node)) {
+			if (setsStyleAttribute(node) || createsStyleElement(node) || assignsStyleKeys(node)) {
+				report(node, 'access');
+			}
+		},
+		AssignmentExpression(node: {
+			left: { type: string; property?: Member['property'] };
+			right: Arg;
+		}) {
+			const name = node.left.type === 'MemberExpression' ? node.left.property?.name : undefined;
+			if ((name === 'innerHTML' || name === 'outerHTML') && styleMarkup.test(textOf(node.right))) {
 				report(node, 'access');
 			}
 		},
@@ -166,6 +243,9 @@ const rule: Rule.RuleModule = {
 			SvelteElement(node: Loose) {
 				if (isUnsafeLink(node)) {
 					report(node, 'stylesheet');
+				}
+				if (typeof node.name === 'object' && node.name.name?.toLowerCase() === 'style') {
+					report(node, 'block');
 				}
 			},
 			SvelteSpreadAttribute(node: Loose) {

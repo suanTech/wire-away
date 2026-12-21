@@ -12,21 +12,21 @@ const maxSubjectLength = 150;
 const maxNameLength = 80;
 const joiner = '\u200d';
 
+const hiddenRanges: [number, number][] = [
+	[0x00, 0x1f],
+	[0x7f, 0x9f],
+	[0xad, 0xad],
+	[0x061c, 0x061c],
+	[0x200b, 0x200f],
+	[0x2028, 0x202e],
+	[0x2060, 0x2064],
+	[0x2066, 0x2069],
+	[0xfeff, 0xfeff],
+	[0xe0000, 0xe007f]
+];
+
 function isControl(code: number) {
-	return (
-		code <= 0x1f ||
-		(code >= 0x7f && code <= 0x9f) ||
-		code === 0x061c ||
-		code === 0xad ||
-		(code >= 0x200b && code <= 0x200f) ||
-		(code >= 0x2060 && code <= 0x2064) ||
-		code === 0xfeff ||
-		(code >= 0xe0000 && code <= 0xe007f) ||
-		code === 0x2028 ||
-		code === 0x2029 ||
-		(code >= 0x202a && code <= 0x202e) ||
-		(code >= 0x2066 && code <= 0x2069)
-	);
+	return hiddenRanges.some(([low, high]) => code >= low && code <= high);
 }
 
 function truncate(value: string, length: number) {

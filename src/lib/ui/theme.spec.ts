@@ -57,4 +57,33 @@ describe('design tokens', () => {
 
 		expect(layout).toMatch(/<Theme\b/);
 	});
+
+	describe('page background', () => {
+		const theme = fs.readFileSync(path.join(uiDir, 'Theme.svelte'), 'utf8');
+		const rule = (selector: string) =>
+			theme.match(new RegExp(`:global\\(${selector}\\) \\{([^}]*)\\}`))?.[1] ?? '';
+
+		it('paints the grid on the root so it covers the whole viewport', () => {
+			expect(rule('html')).toContain('background-color: var(--paper)');
+			expect(rule('html')).toContain('background-attachment: fixed');
+			expect(rule('body')).toContain('background: transparent');
+		});
+
+		it('has no body margin and keeps the first grid line off the left edge', () => {
+			expect(rule('body')).toContain('margin: 0');
+			expect(rule('html')).toContain('background-position: -1px -1px');
+		});
+	});
+
+	it('gives page content the same side gutter as the header', () => {
+		const topBar = fs.readFileSync(path.join(uiDir, 'TopBar.svelte'), 'utf8');
+		const page = fs.readFileSync(path.join(uiDir, 'Page.svelte'), 'utf8');
+		const rowLeft = Number(/padding: 0 \d+px 0 (\d+)px/.exec(topBar)?.[1]);
+		const homeLeft = Number(/\.home \{[^}]*padding: 0 (\d+)px/.exec(topBar)?.[1]);
+		const gutter = /padding: \d+px (\d+)px/.exec(page)?.[1];
+
+		expect(Number.isFinite(rowLeft + homeLeft)).toBe(true);
+		expect(Number(gutter)).toBe(rowLeft + homeLeft);
+		expect(page).not.toMatch(/@media/);
+	});
 });

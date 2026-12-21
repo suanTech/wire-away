@@ -17,18 +17,22 @@
 	:global(html) {
 		-webkit-text-size-adjust: 100%;
 		-webkit-tap-highlight-color: transparent;
-	}
-	:global(body) {
-		margin: 0;
+		min-height: 100%;
 		background-color: var(--paper);
-		color: var(--ink);
-		font: 15px/1.5 var(--f-text);
-		-webkit-font-smoothing: antialiased;
 		background-image:
 			linear-gradient(var(--grid) 1px, transparent 1px),
 			linear-gradient(90deg, var(--grid) 1px, transparent 1px);
 		background-size: 32px 32px;
+		background-position: -1px -1px;
 		background-attachment: fixed;
+	}
+	:global(body) {
+		margin: 0;
+		min-height: 100dvh;
+		background: transparent;
+		color: var(--ink);
+		font: 15px/1.5 var(--f-text);
+		-webkit-font-smoothing: antialiased;
 	}
 	:global(button, input, select, textarea) {
 		font: inherit;
