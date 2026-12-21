@@ -27,8 +27,12 @@ ESLint enforces the project's boundaries. The local rules are in `eslint/`:
 - **Import boundaries** (`eslint/boundaries.ts`): only stores and `db/` may use `drizzle-orm` or the schema, services may import a store's types but not the store itself, and routes may not import stores or the db layer. The same rules cover `.js` files, `.js` specifiers, bare `../db` imports and `scripts/`, and services may not import wiring (`index.ts`).
 - **`local/no-dynamic-import`**: `import()`, `require` and `createRequire` are banned outside tests.
 - **`local/no-styling-outside-ui`**: `class`, `style`, `<style>`, CSS imports, stylesheet links and DOM style access are allowed only in `src/lib/ui/` and the email template.
-- **Restricted syntax** (`eslint/restrictions.ts`): no `removeMember` callers in routes, hooks or scripts, scripts limited to the bootstrap entry point, no hand-made `Actor`s, forms read through `parseForm`, no csrf override, no `class` or `style` props in ui components, HTML in mail only through the escaping `html` tag, and `console` only in `log.ts`, the console mailer and scripts.
+- **Restricted syntax** (`eslint/restrictions.ts`): no `removeMember` callers in routes, hooks or scripts, scripts limited to the bootstrap entry point, forms read through `parseForm`, no csrf override, no `class` or `style` props in ui components, and `console` only in `log.ts`, the console mailer and scripts.
+- **`local/no-actor-cast`**: uses the type checker to ban assertions, `satisfies` and explicit generic arguments whose type is the branded `Actor`, outside `auth/actor.ts` and tests.
+- **`local/mail-html-tag`**: HTML in `mail/` must go through the `html` tag imported from `mail/html.ts`.
 - **`local/no-comments`**: no code comments, except a `WHY:` note where one is needed.
+
+The rules catch honest mistakes. They do not try to stop deliberate obfuscation (strings assembled from pieces, `String.fromCharCode`, `Object.fromEntries` spreads, `node:vm`) or bare domains in names; review covers those.
 
 Don't weaken a rule or add a disable comment to get past it.
 
