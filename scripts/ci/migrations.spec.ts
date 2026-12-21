@@ -50,8 +50,98 @@ describe('evaluate', () => {
 		]);
 	});
 
-	it('ignores the freeze marker itself', () => {
-		expect(evaluate({ frozen: true, changes: [deleted('drizzle/.frozen')] })).toStrictEqual([]);
+	it('refuses to delete or change the freeze marker', () => {
+		const expected = [
+			'The migrations freeze marker drizzle/.frozen may not be changed or deleted.'
+		];
+
+		expect(evaluate({ frozen: true, changes: [deleted('drizzle/.frozen')] })).toStrictEqual(
+			expected
+		);
+		expect(evaluate({ frozen: true, changes: [modified('drizzle/.frozen')] })).toStrictEqual(
+			expected
+		);
+	});
+
+	it('counts migration files in subdirectories too', () => {
+		const errors = evaluate({
+			frozen: true,
+			changes: [added('drizzle/x/0001_a.sql'), added('drizzle/y/0002_b.sql')]
+		});
+
+		expect(errors).toStrictEqual(['A pull request may add at most one migration, found 2.']);
+	});
+
+	describe('journal', () => {
+		const entry = (idx: number, tag: string, when = 1000 + idx) => ({
+			idx,
+			version: '7',
+			when,
+			tag,
+			breakpoints: true
+		});
+		const journal = (entries: object[], extra: object = {}) =>
+			JSON.stringify({ version: '7', dialect: 'postgresql', ...extra, entries });
+		const check = (before: string | undefined, after: string | undefined) =>
+			evaluate({ frozen: true, changes: [], journal: { before, after } });
+
+		it('allows appending an entry', () => {
+			const before = journal([entry(0, '0000_init')]);
+
+			expect(check(before, journal([entry(0, '0000_init'), entry(1, '0001_next')]))).toStrictEqual(
+				[]
+			);
+			expect(check(before, before)).toStrictEqual([]);
+		});
+
+		it.each([
+			['retargets a tag', journal([entry(0, '0001_replacement')])],
+			['changes when', journal([entry(0, '0000_init', 5)])],
+			['changes idx', journal([entry(3, '0000_init', 1000)])],
+			['drops an entry', journal([])],
+			['changes the dialect', journal([entry(0, '0000_init')], { dialect: 'mysql' })]
+		])('refuses a journal that %s', (_label, after) => {
+			const before = journal([entry(0, '0000_init')]);
+
+			expect(check(before, after)).toStrictEqual([
+				'Existing entries in the migration journal may not be edited, only appended to.'
+			]);
+		});
+
+		it('refuses a deleted or unreadable journal', () => {
+			const before = journal([entry(0, '0000_init')]);
+
+			expect(check(before, undefined)).toStrictEqual(['The migration journal may not be deleted.']);
+			expect(check(before, 'not json')).toStrictEqual([
+				'The migration journal could not be read as JSON.'
+			]);
+		});
+	});
+
+	describe('drizzle.config.ts', () => {
+		const config = (out: string) => `export default defineConfig({ out: '${out}', schema: 'x' });`;
+		const check = (before: string, after: string) =>
+			evaluate({ frozen: true, changes: [], config: { before, after } });
+
+		it('allows edits that keep out', () => {
+			expect(check(config('./drizzle'), `${config('./drizzle')}\n// more`)).toStrictEqual([]);
+		});
+
+		it('refuses a changed out directory', () => {
+			expect(check(config('./drizzle'), config('./db-migrations'))).toStrictEqual([
+				'drizzle.config.ts may not change the migrations output directory (out).'
+			]);
+		});
+
+		it('does nothing while not frozen', () => {
+			expect(
+				evaluate({
+					frozen: false,
+					changes: [],
+					config: { before: config('./a'), after: config('./b') }
+				})
+			).toStrictEqual([]);
+		});
 	});
 });
 
@@ -84,7 +174,8 @@ describe('readState in a real repository', () => {
 		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-migrations-'));
 		run(['init', '-q', '-b', 'main']);
 		write('drizzle/0000_init.sql', 'select 1;');
-		write('drizzle/meta/_journal.json', '{}');
+		write('drizzle/meta/_journal.json', '{"entries":[{"idx":0,"tag":"0000_init"}]}');
+		write('drizzle.config.ts', "export default { out: './drizzle' };");
 		if (frozen) {
 			write('drizzle/.frozen', '');
 		}
@@ -131,7 +222,20 @@ describe('readState in a real repository', () => {
 
 		expect(state.frozen).toBe(true);
 		expect(evaluate(state)).toStrictEqual([
+			'The migrations freeze marker drizzle/.frozen may not be changed or deleted.',
 			'Existing migration files may not be modified or deleted: drizzle/0000_init.sql'
+		]);
+	});
+
+	it('catches a retargeted journal and a changed out directory', () => {
+		const cwd = repo(true);
+		write('drizzle/meta/_journal.json', '{"entries":[{"idx":0,"tag":"0001_replacement"}]}');
+		write('drizzle.config.ts', "export default { out: './elsewhere' };");
+		commit('change');
+
+		expect(evaluate(readState('main', cwd))).toStrictEqual([
+			'Existing entries in the migration journal may not be edited, only appended to.',
+			'drizzle.config.ts may not change the migrations output directory (out).'
 		]);
 	});
 
