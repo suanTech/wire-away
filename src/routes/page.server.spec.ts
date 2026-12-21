@@ -167,6 +167,7 @@ describe('invite action', () => {
 		expect(none).toMatchObject({ status: 404 });
 		expect(conflict).toMatchObject({ status: 409 });
 		expect((conflict as { data: { values: object } }).data.values).toStrictEqual({
+			email: 'mate@example.com',
 			role: 'reviewer'
 		});
 	});
@@ -188,8 +189,10 @@ describe('invite action', () => {
 			const result = await outcome(post(boss.user.id, fields));
 
 			expect(isActionFailure(result)).toBe(true);
-			expect(result).toMatchObject({ status: 400, data: { values: { role: fields.role } } });
-			expect(JSON.stringify(result)).not.toContain(fields.email);
+			expect(result).toMatchObject({
+				status: 400,
+				data: { values: { email: fields.email, role: fields.role } }
+			});
 			expect((result as { data: { errors: Record<string, string> } }).data.errors).toHaveProperty(
 				field
 			);

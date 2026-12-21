@@ -89,7 +89,11 @@ describe('inviteEmail', () => {
 		['line and paragraph separators', '\u2028\u2029'],
 		['bidi embeddings and overrides', '\u202a\u202b\u202c\u202d\u202e'],
 		['bidi isolates', '\u2066\u2067\u2068\u2069'],
-		['direction marks', '\u200e\u200f\u061c']
+		['direction marks', '\u200e\u200f\u061c'],
+		['zero-width characters', '\u200b\u200c\u200d'],
+		['invisible operators', '\u2060\u2061\u2062\u2063\u2064'],
+		['byte order mark and soft hyphen', '\ufeff\u00ad'],
+		['tag characters', '\u{e0041}\u{e007f}']
 	])('strips %s from names, subject and both parts', (_label, junk) => {
 		const mail = build({ inviterName: `A${junk}B`, workshopName: `C${junk}D` });
 

@@ -18,6 +18,14 @@ describe('trackedLocalDocs', () => {
 		).toStrictEqual(['docs/plans/a.md', 'docs/plans/nested/b.md', 'docs/TODO.md']);
 	});
 
+	it('matches paths case-insensitively', () => {
+		expect(trackedLocalDocs(['Docs/Plans/a.md', 'docs/PLANS/b.md', 'DOCS/todo.MD'])).toStrictEqual([
+			'Docs/Plans/a.md',
+			'docs/PLANS/b.md',
+			'DOCS/todo.MD'
+		]);
+	});
+
 	it('leaves other docs alone', () => {
 		expect(
 			trackedLocalDocs(['docs/INFRASTRUCTURE.md', 'docs/plans.md', 'docs/TODO.md.bak'])

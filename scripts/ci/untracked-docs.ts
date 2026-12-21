@@ -3,9 +3,12 @@ import { execFileSync } from 'node:child_process';
 const forbidden = ['docs/plans/', 'docs/TODO.md'];
 
 export function trackedLocalDocs(files: string[]) {
-	return files.filter((file) =>
-		forbidden.some((entry) => (entry.endsWith('/') ? file.startsWith(entry) : file === entry))
-	);
+	return files.filter((file) => {
+		const lower = file.toLowerCase();
+		return forbidden.some((entry) =>
+			entry.endsWith('/') ? lower.startsWith(entry.toLowerCase()) : lower === entry.toLowerCase()
+		);
+	});
 }
 
 export function listTracked(cwd: string) {
