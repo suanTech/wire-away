@@ -7,17 +7,6 @@ const processEnv: Restriction = {
 	message: 'Read configuration through src/env.ts instead of process.env.'
 };
 
-const handMadeActor: Restriction[] = [
-	{
-		selector: "TSAsExpression[typeAnnotation.typeName.name='Actor']",
-		message: 'Get an Actor from requireActor(locals), not a cast.'
-	},
-	{
-		selector: "TSSatisfiesExpression[typeAnnotation.typeName.name='Actor']",
-		message: 'Get an Actor from requireActor(locals), not satisfies.'
-	}
-];
-
 const noRemoval: Restriction[] = [
 	{
 		selector: 'MemberExpression[property.name=/^removeMember(ByEmail)?$/]',
@@ -73,18 +62,6 @@ const noStyleProps: Restriction = {
 	message: 'UI components take variants as props, not class or style.'
 };
 
-const htmlThroughTag: Restriction[] = [
-	{
-		selector: 'Literal[value=/<[a-zA-Z/]/]',
-		message: 'Write HTML only inside the escaping html tagged template.'
-	},
-	{
-		selector:
-			":not(TaggedTemplateExpression[tag.name='html'] > TemplateLiteral) > TemplateElement[value.raw=/<[a-zA-Z/]/]",
-		message: 'Write HTML only inside the escaping html tagged template.'
-	}
-];
-
 function only(files: string[], restrictions: Restriction[], ignores: string[] = []): Linter.Config {
 	return { files, ignores, rules: { 'no-restricted-syntax': ['error', ...restrictions] } };
 }
@@ -94,23 +71,29 @@ const consoleAllowed: Linter.Config = {
 	rules: { 'no-console': 'off' }
 };
 
+export const mailHtml: Linter.Config = {
+	files: ['src/lib/server/mail/**/*.ts'],
+	ignores: ['**/*.{spec,test}.{js,ts}'],
+	rules: { 'local/mail-html-tag': 'error' }
+};
+
 export const restrictions: Linter.Config[] = [
 	{
 		ignores: ['drizzle.config.ts', 'vite.config.ts', 'scripts/**', 'src/env.ts'],
-		rules: { 'no-restricted-syntax': ['error', processEnv, ...handMadeActor] }
+		rules: { 'no-restricted-syntax': ['error', processEnv] }
 	},
 	only(['src/lib/server/auth/actor.ts'], [processEnv]),
 	only(
 		['src/routes/**/*.{ts,js,svelte}', 'src/hooks*.{ts,js}'],
-		[processEnv, ...handMadeActor, ...noRemoval, parseForms]
+		[processEnv, ...noRemoval, parseForms]
 	),
 	only(
 		['scripts/**/*.{ts,mjs,js}'],
-		[...handMadeActor, ...noRemoval, ...onlyBootstrap],
+		[...noRemoval, ...onlyBootstrap],
 		['scripts/ci/**', 'scripts/test-extraction.mjs']
 	),
-	only(['src/lib/ui/**/*.{ts,svelte}'], [processEnv, ...handMadeActor, noStyleProps]),
-	only(['src/lib/server/mail/**/*.ts'], [processEnv, ...handMadeActor, ...htmlThroughTag]),
+	only(['src/lib/ui/**/*.{ts,svelte}'], [processEnv, noStyleProps]),
+	only(['src/lib/server/mail/**/*.ts'], [processEnv]),
 	only(['vite.config.ts', 'svelte.config.{js,ts}'], noCsrfOverride),
 	consoleAllowed
 ];

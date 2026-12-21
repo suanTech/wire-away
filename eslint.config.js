@@ -11,8 +11,10 @@ import { boundaries } from './eslint/boundaries.ts';
 import noComments from './eslint/rules/no-comments.ts';
 import importBoundaries from './eslint/rules/import-boundaries.ts';
 import noDynamicImport from './eslint/rules/no-dynamic-import.ts';
+import mailHtmlTag from './eslint/rules/mail-html-tag.ts';
+import noActorCast from './eslint/rules/no-actor-cast.ts';
 import noStylingOutsideUi from './eslint/rules/no-styling-outside-ui.ts';
-import { restrictions } from './eslint/restrictions.ts';
+import { mailHtml, restrictions } from './eslint/restrictions.ts';
 import { styling } from './eslint/styling.ts';
 
 const local = {
@@ -20,6 +22,8 @@ const local = {
 		'no-comments': noComments,
 		'no-dynamic-import': noDynamicImport,
 		'import-boundaries': importBoundaries,
+		'mail-html-tag': mailHtmlTag,
+		'no-actor-cast': noActorCast,
 		'no-styling-outside-ui': noStylingOutsideUi
 	}
 };
@@ -149,6 +153,13 @@ export default defineConfig(
 		}
 	},
 	...restrictions,
+	{ ...mailHtml, plugins: { local } },
+	{
+		files: ['src/**/*.{ts,js,svelte}', 'scripts/**/*.ts'],
+		ignores: [...testFiles, 'src/lib/server/auth/actor.ts'],
+		plugins: { local },
+		rules: { 'local/no-actor-cast': 'error' }
+	},
 	{
 		files: testFiles,
 		plugins: { vitest },
