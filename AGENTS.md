@@ -66,7 +66,7 @@ The rules catch honest mistakes. They do not stop deliberate obfuscation (string
 
 ## CI and docs
 
-- Open pull requests as drafts while working. The secret scan and `pnpm check` run on every push; on PRs the migration freeze check runs first. Marking the PR "Ready for review" runs the shared suanTech/ai-review action (context in `.github/review-context.md`) once both pass. `/review` (owner only) re-runs it, only if both checks already passed on the PR head.
+- Open pull requests as drafts while working. The secret scan and `pnpm check` run on every push; on PRs the migration freeze check runs first. Marking it "Ready for review" also runs mutation testing on changed `src/lib` files. There is no AI review in CI for now.
 - Plans (`docs/plans/`) and `docs/TODO.md` are local only and git-ignored; CI fails if one is tracked. Never commit planning docs, PR descriptions or review notes.
 
 ## Production decisions

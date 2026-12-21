@@ -5,80 +5,16 @@ on:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  issue_comment:
-    types: [created]
 
 concurrency:
-  group: >-
-    ${{
-      github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number)
-      || (github.event_name == 'issue_comment'
-        && startsWith(github.event.comment.body, '/review')
-        && github.event.comment.author_association == 'OWNER'
-        && format('ci-review-{0}', github.event.issue.number))
-      || (github.event_name == 'push' && format('ci-{0}', github.ref))
-      || format('ci-run-{0}', github.run_id)
-    }}
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-{0}', github.ref) }}
   cancel-in-progress: true
 
 permissions: {}
 
 jobs:
-  gate:
-    name: gate
-    if: >-
-      github.event_name != 'issue_comment'
-      || (github.event.issue.pull_request
-        && github.event.comment.author_association == 'OWNER'
-        && startsWith(github.event.comment.body, '/review'))
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
-      checks: read
-    outputs:
-      fork: ${{ steps.pr.outputs.fork }}
-      checks: ${{ steps.pr.outputs.checks }}
-    steps:
-      - name: Detect forks and require passing checks on the review comment path
-        id: pr
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.issue.number }}
-        run: |
-          set -euo pipefail
-          fork=false
-          checks=true
-          if [ "$EVENT_NAME" = issue_comment ]; then
-            checks=false
-            read -r fork sha < <(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json isCrossRepository,headRefOid \
-              --jq '"\(.isCrossRepository) \(.headRefOid)"')
-            if [ "$fork" = true ]; then
-              echo "::notice title=Run skipped::This pull request comes from a fork, so /review does not run on it."
-            else
-              passed=0
-              for name in secrets check; do
-                conclusion=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${sha}/check-runs?filter=all&per_page=100" \
-                  --jq ".check_runs[] | select(.name == \"$name\") | [.started_at, (.conclusion // \"pending\")] | @tsv" |
-                  sort | tail -n 1 | cut -f2)
-                if [ "$conclusion" = success ]; then
-                  passed=$((passed + 1))
-                fi
-              done
-              if [ "$passed" -eq 2 ]; then
-                checks=true
-              else
-                echo "::notice title=Review skipped::Checks haven't passed on ${sha:0:7}, so the AI review didn't run."
-              fi
-            fi
-          fi
-          echo "fork=$fork" >> "$GITHUB_OUTPUT"
-          echo "checks=$checks" >> "$GITHUB_OUTPUT"
-
   secrets:
     name: secrets
-    needs: [gate]
-    if: github.event_name != 'issue_comment' && needs.gate.outputs.fork != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -99,8 +35,6 @@ jobs:
 
   check:
     name: check
-    needs: [gate]
-    if: github.event_name != 'issue_comment' && needs.gate.outputs.fork != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -185,37 +119,3 @@ jobs:
         env:
           MUTATE: ${{ steps.changed.outputs.mutate }}
         run: pnpm exec stryker run --mutate "$MUTATE"
-
-  review:
-    name: review
-    needs: [gate, secrets, check]
-    if: >-
-      always()
-      && needs.gate.result == 'success'
-      && ((github.event_name == 'pull_request'
-          && github.event.pull_request.draft == false
-          && contains(fromJSON('["opened", "reopened", "ready_for_review"]'), github.event.action)
-          && github.event.pull_request.head.repo.full_name == github.repository
-          && needs.secrets.result == 'success'
-          && needs.check.result == 'success')
-        || (github.event_name == 'issue_comment'
-          && github.event.issue.pull_request
-          && github.event.comment.author_association == 'OWNER'
-          && startsWith(github.event.comment.body, '/review')
-          && needs.gate.outputs.fork != 'true'
-          && needs.gate.outputs.checks == 'true'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'issue_comment' && format('refs/pull/{0}/head', github.event.issue.number) || github.event.pull_request.head.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: suanTech/ai-review@v1
-        with:
-          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
-          github_token: ${{ github.token }}
