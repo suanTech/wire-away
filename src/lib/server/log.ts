@@ -31,6 +31,12 @@ export function describeUnhandled(error: unknown) {
 	};
 }
 
+export function authLogger(sink: Log) {
+	return (_level: string, _message: string, ...args: unknown[]) => {
+		sink(describeUnhandled(args.find((arg) => arg instanceof Error) ?? args[0]));
+	};
+}
+
 export const log: Log = (entry) => {
 	if (entry.event === 'unhandled') {
 		console.error(

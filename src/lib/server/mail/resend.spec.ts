@@ -56,6 +56,20 @@ describe('resend mailer', () => {
 		expect(failure).toMatchObject({ name: 'validation_error' });
 	});
 
+	it('names an API error that arrives without a name', async () => {
+		const { client } = clientReturning(Promise.resolve({ data: null, error: {} }));
+		const mailer = createResendMailer({ apiKey: 'key', from: 'a@example.com', client });
+
+		await expect(mailer.send(mail)).rejects.toMatchObject({ name: 'resend_error' });
+	});
+
+	it('treats a response with neither data nor error as a failure', async () => {
+		const { client } = clientReturning(Promise.resolve({ data: null, error: null }));
+		const mailer = createResendMailer({ apiKey: 'key', from: 'a@example.com', client });
+
+		await expect(mailer.send(mail)).rejects.toMatchObject({ name: 'resend_no_data' });
+	});
+
 	it('throws a MailError when the request rejects', async () => {
 		const network = Object.assign(new Error('socket hang up for mixed@example.com'), {
 			name: 'network_error'

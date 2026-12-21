@@ -5,7 +5,7 @@ import { emailSchema } from './forms.ts';
 import { createInviteService } from './invites/service.ts';
 import { createInviteStore } from './invites/store.ts';
 import { log } from './log.ts';
-import { createMailer } from './mail/factory.ts';
+import { assertMailConfig, createMailer } from './mail/factory.ts';
 
 export type CliEnv = {
 	databaseUrl: string | undefined;
@@ -32,13 +32,22 @@ export async function bootstrap(argv: string[], env: CliEnv): Promise<Outcome> {
 		return { ok: false, lines: ['BETTER_AUTH_URL is not set'] };
 	}
 	const [workshopRef, email] = parsed.data;
+	const mailConfig = {
+		apiKey: env.resendApiKey,
+		from: env.mailFrom,
+		production: env.production
+	};
+	try {
+		assertMailConfig(mailConfig);
+	} catch (error) {
+		return {
+			ok: false,
+			lines: [error instanceof Error ? error.message : 'Mail is not configured']
+		};
+	}
 	const { db, close } = createDb(env.databaseUrl);
 	try {
-		const mailer = createMailer({
-			apiKey: env.resendApiKey,
-			from: env.mailFrom,
-			production: env.production
-		});
+		const mailer = createMailer(mailConfig);
 		return await runBootstrap(
 			{
 				invites: createInviteService(createInviteStore(db), {

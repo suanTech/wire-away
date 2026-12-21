@@ -33,4 +33,17 @@ describe('bootstrap cli', () => {
 			lines: ['DATABASE_URL is not set']
 		});
 	});
+
+	it('refuses a production run without the mail settings before touching the database', async () => {
+		const production = {
+			...env,
+			databaseUrl: 'postgres://nobody@127.0.0.1:1/none',
+			production: true
+		};
+
+		const outcome = await bootstrap(['Shop', 'a@example.com'], production);
+
+		expect(outcome.ok).toBe(false);
+		expect(outcome.lines.join(' ')).toContain('RESEND_API_KEY is not set');
+	});
 });

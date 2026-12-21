@@ -91,13 +91,13 @@ function memberReads(db: Db) {
 			return invite;
 		},
 		belongsElsewhere: async (workshopId: string, email: string) => {
-			const memberElsewhere = await db
-				.select({ userId: memberships.userId })
+			const member = db
+				.select({ one: sql`1` })
 				.from(memberships)
 				.innerJoin(users, eq(memberships.userId, users.id))
 				.where(and(ne(memberships.workshopId, workshopId), eq(users.email, email)));
-			const invitedElsewhere = await db
-				.select({ id: invites.id })
+			const invited = db
+				.select({ one: sql`1` })
 				.from(invites)
 				.where(
 					and(
@@ -106,7 +106,10 @@ function memberReads(db: Db) {
 						isNull(invites.acceptedAt)
 					)
 				);
-			return memberElsewhere.length > 0 || invitedElsewhere.length > 0;
+			const [row] = await db
+				.select({ found: sql<boolean>`(${exists(member)} or ${exists(invited)})` })
+				.from(sql`(select 1) as one`);
+			return row?.found === true;
 		},
 		hasApproverOrAcceptedApproverInvite: async (workshopId: string) => {
 			const approvers = await db
@@ -189,6 +192,11 @@ function writeQueries(db: Db) {
 	return {
 		lockUser: async (userId: string, mode: 'update' | 'share') => {
 			await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).for(mode);
+		},
+		lockEmail: async (email: string) => {
+			await db.execute(
+				sql`select pg_advisory_xact_lock(hashtext('wireaway:invite-email'), hashtext(${email.trim().toLowerCase()}))`
+			);
 		},
 		lockWorkshop: async (workshopId: string) => {
 			await db

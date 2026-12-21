@@ -27,6 +27,18 @@ function choose(config: MailConfig, deps: MailDeps): Mailer {
 	return deps.console ?? createConsoleMailer();
 }
 
+export function assertMailConfig(config: MailConfig) {
+	if (!config.production) {
+		return;
+	}
+	if (!config.apiKey) {
+		throw new Error('RESEND_API_KEY is not set');
+	}
+	if (!config.from) {
+		throw new Error('MAIL_FROM is not set');
+	}
+}
+
 export function createMailer(config: MailConfig, deps: MailDeps = {}): Mailer {
 	return { send: async (mail) => choose(config, deps).send(mail) };
 }

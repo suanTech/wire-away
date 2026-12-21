@@ -9,7 +9,7 @@ export type ResendClient = {
 			subject: string;
 			text: string;
 			html: string;
-		}) => Promise<{ data: unknown; error: { name: string } | null }>;
+		}) => Promise<{ data: unknown; error: { name?: string } | null }>;
 	};
 };
 
@@ -36,7 +36,10 @@ export function createResendMailer(config: ResendConfig): Mailer {
 				throw new MailError(failureName(error), { cause: error });
 			}
 			if (result.error) {
-				throw new MailError(result.error.name);
+				throw new MailError(result.error.name || 'resend_error');
+			}
+			if (!result.data) {
+				throw new MailError('resend_no_data');
 			}
 		}
 	};

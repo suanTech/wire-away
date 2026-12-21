@@ -46,6 +46,7 @@ async function acceptPending(store: InviteQueries, userId: string) {
 	if (!user?.emailVerified) {
 		return 0;
 	}
+	await store.lockEmail(user.email);
 	const pending = await store.findPendingByEmail(normalizeEmail(user.email));
 	if (pending.length === 0) {
 		return 0;
@@ -138,6 +139,7 @@ function createInvite(store: InviteStore, deps: InviteDeps) {
 	const invite = async (actor: Actor, input: { email: string; role: Role }) => {
 		const email = normalizeEmail(input.email);
 		const committed = await store.transaction(async (tx): Promise<CommittedInvite> => {
+			await tx.lockEmail(email);
 			const { workshopId, role } = await resolveMembership(tx, actor);
 			if (role !== 'approver') {
 				throw new MemberError('forbidden', 'Only approvers can invite people');
@@ -199,6 +201,7 @@ function createBootstrap(store: InviteStore, deps: InviteDeps) {
 	const bootstrapApprover = async (input: { workshop: string; email: string }) => {
 		const email = normalizeEmail(input.email);
 		const committed = await store.transaction(async (tx): Promise<CommittedInvite> => {
+			await tx.lockEmail(email);
 			const workshop = await resolveWorkshop(tx, input.workshop);
 			await tx.lockWorkshop(workshop.id);
 			await tx.deletePendingApproverInvites(workshop.id);
