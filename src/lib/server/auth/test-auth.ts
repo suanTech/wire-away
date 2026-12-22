@@ -1,5 +1,5 @@
-import { createHmac } from 'node:crypto';
 import { handleOAuthUserInfo } from 'better-auth/oauth2';
+import { signedSessionCookieValue } from '../../../../e2e/session-cookie.ts';
 import type { InviteService } from '#lib/server/invites/service.ts';
 import { createAuth } from './auth';
 
@@ -48,8 +48,7 @@ export function createTestAuth(
 
 	async function sessionHeaders(token: string) {
 		const context = await auth.$context;
-		const signature = createHmac('sha256', secret).update(token).digest('base64');
-		const value = encodeURIComponent(`${token}.${signature}`);
+		const value = signedSessionCookieValue(token, secret);
 		return new Headers({ cookie: `${context.authCookies.sessionToken.name}=${value}` });
 	}
 
