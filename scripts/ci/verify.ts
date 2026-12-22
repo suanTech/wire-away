@@ -251,7 +251,9 @@ async function appSuite(run: Run) {
 
 const probes: Record<string, string> = {
 	'PROBE-1': 'KNOWN_BAD_PROBE',
-	'PROBE-2': 'At least one assertion is required'
+	'PROBE-2': 'At least one assertion is required',
+	'PROBE-3': 'request: https://probe.example.test/leak',
+	'PROBE-4': 'console: Failed to load resource'
 };
 
 async function probeSuite(run: Run) {
