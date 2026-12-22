@@ -189,20 +189,29 @@ export function buildBlock(
 	}
 }
 
-function occurrences(text: string, needle: string) {
-	return text.split(needle).length - 1;
+function markerLines(body: string, marker: string) {
+	const pattern = new RegExp(`^${marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\r?$`, 'gm');
+	return [...body.matchAll(pattern)].map((match) => match.index);
 }
 
 export function upsertVerifyBlock(body: string, block: string) {
-	const starts = occurrences(body, startMarker);
-	const ends = occurrences(body, endMarker);
-	if (starts === 0 && ends === 0) {
+	const starts = markerLines(body, startMarker);
+	const ends = markerLines(body, endMarker);
+	const [from] = starts;
+	const [to] = ends;
+	if (from === undefined && to === undefined) {
 		return body === '' ? block : `${body}\n\n${block}`;
 	}
-	const from = body.indexOf(startMarker);
-	const to = body.indexOf(endMarker);
-	if (starts !== 1 || ends !== 1 || to < from) {
-		throw new Error('The verify markers in the PR description are unbalanced or out of order');
+	if (
+		starts.length !== 1 ||
+		ends.length !== 1 ||
+		from === undefined ||
+		to === undefined ||
+		to < from
+	) {
+		throw new Error(
+			'The verify markers in the PR description are unbalanced or out of order. Put each verify marker alone on its own line, with one start line before one end line, or delete both.'
+		);
 	}
 	return `${body.slice(0, from)}${block}${body.slice(to + endMarker.length)}`;
 }

@@ -53,12 +53,36 @@ describe('upsertVerifyBlock', () => {
 		expect(upsertVerifyBlock(once, block)).toBe(once);
 	});
 
+	it('ignores a marker mentioned inside a sentence', () => {
+		const body = `Remember the ${startMarker} and ${endMarker} markers.`;
+
+		expect(upsertVerifyBlock(body, block)).toBe(`${body}\n\n${block}`);
+	});
+
+	it('ignores inline markers around a real block', () => {
+		const body = `see ${startMarker} ${endMarker}\n${startMarker}\nold\n${endMarker}\ntail`;
+
+		expect(upsertVerifyBlock(body, block)).toBe(`see ${startMarker} ${endMarker}\n${block}\ntail`);
+	});
+
+	it('handles CRLF line endings around the markers', () => {
+		const body = `a\r\n${startMarker}\r\nold\r\n${endMarker}\r\nb`;
+
+		expect(upsertVerifyBlock(body, block)).toBe(`a\r\n${block}\r\nb`);
+	});
+
+	it('tells the editor how to fix unbalanced markers', () => {
+		expect(() => upsertVerifyBlock(`${startMarker}\nx`, block)).toThrow(
+			'Put each verify marker alone on its own line'
+		);
+	});
+
 	it.each([
-		['a start without an end', `x ${startMarker} y`],
-		['an end without a start', `x ${endMarker} y`],
-		['reversed markers', `${endMarker} x ${startMarker}`],
-		['two blocks', `${startMarker}a${endMarker} ${startMarker}b${endMarker}`],
-		['two starts', `${startMarker}${startMarker}${endMarker}`]
+		['a start without an end', `x\n${startMarker}\ny`],
+		['an end without a start', `x\n${endMarker}\ny`],
+		['reversed markers', `${endMarker}\nx\n${startMarker}`],
+		['two blocks', `${startMarker}\na\n${endMarker}\n${startMarker}\nb\n${endMarker}`],
+		['two starts', `${startMarker}\n${startMarker}\n${endMarker}`]
 	])('refuses %s', (_name, body) => {
 		expect(() => upsertVerifyBlock(body, block)).toThrow('unbalanced or out of order');
 	});
