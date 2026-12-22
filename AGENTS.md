@@ -65,14 +65,14 @@ Local rules are in `eslint/`:
 - `local/mail-html-tag`: HTML in `mail/` must use the `html` tag from `mail/html.ts`.
 - `local/no-comments`: no code comments, except a `WHY:` note.
 - Test-only code (`eslint/e2e.ts`): app code may not import `e2e/`, `test-*` files, specs or `*.e2e.ts`; the `e2e/` harness reaches the app only through the browser, and only `e2e/db/` touches the database driver; `vite.config.ts` may alias only `./e2e/app/` files and only in e2e mode.
-- Playwright specs (`eslint/e2e.ts`): every `expect` sits inside `prove()`, locators use role, label or text, no raw selectors, forced actions, fixed waits or conditionals, only relative paths, fake `@example.test` emails, and no assertions on sentences or CSS values.
+- Playwright specs (`eslint/e2e.ts`): every `expect` sits inside `prove()`, locators use role, label or text, no raw selectors, forced actions, fixed waits or conditionals, only relative paths, fake `@example.test` emails, and no assertions on sentences, sentence constants, computed styles or CSS units. At runtime a `prove()` step with no `expect` fails, as does any console error, page error or request leaving the app; the probe suite proves each of these failures is caught.
 
 The rules catch honest mistakes. They do not stop deliberate obfuscation (strings assembled from pieces, `String.fromCharCode`, `Object.fromEntries` spreads, `node:vm`) or bare domains in names; review covers those.
 
 ## CI and docs
 
 - Open pull requests as drafts while working. The secret scan and `pnpm check` run on every push; on PRs the migration freeze check runs first. Marking it "Ready for review" also runs mutation testing on changed `src/lib` files. There is no AI review in CI for now.
-- The `verify` job runs after `check` on every run: criteria mirror check, both builds, the build check and `pnpm e2e`, with a Postgres service on port 54329. On PRs it uploads `artifacts/` for 14 days, and `verify-summary` writes the result between `<!-- verify:start -->` and `<!-- verify:end -->` in the PR description, leaving the rest alone. The `criteria` workflow re-checks the mirror when a PR is edited.
+- The `verify` job runs after `check` on every run: criteria mirror check, both builds, the build check and `pnpm e2e`, with a Postgres service on port 54329. On PRs it uploads `artifacts/` for 14 days, and `verify-summary` writes the result between `<!-- verify:start -->` and `<!-- verify:end -->` in the PR description, leaving the rest alone. It runs `pr-summary.ts` from the base commit, never the PR's, and treats the artifact as untrusted data. The block names the PR head sha, leads with the overall result, and says "no evidence" when `verify` produced none. The `criteria` workflow re-checks the mirror when a PR is edited or a listed criteria issue is edited.
 - Plans (`docs/plans/`) and `docs/TODO.md` are local only and git-ignored; CI fails if one is tracked. Never commit planning docs, PR descriptions or review notes.
 
 ## Production decisions
