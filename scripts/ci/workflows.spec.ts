@@ -68,3 +68,35 @@ describe('ci.yml', () => {
 		expect(summaryJob).toContain('VERIFY_RESULT: ${{ needs.verify.result }}');
 	});
 });
+
+describe('criteria.yml', () => {
+	const text = fs.readFileSync('.github/workflows/criteria.yml', 'utf8');
+	const issueJob = job('.github/workflows/criteria.yml', 'issue-criteria');
+
+	it('also runs when an issue is edited', () => {
+		expect(text).toMatch(/^ {2}issues:\n {4}types: \[edited\]/m);
+	});
+
+	it('gives the issue job read access to contents and issues only', () => {
+		const permissions = issueJob.match(/permissions:\n((?: {6}\S.*\n)+)/)?.[1] ?? '';
+
+		expect(
+			permissions
+				.trim()
+				.split('\n')
+				.map((line) => line.trim())
+				.sort()
+		).toStrictEqual(['contents: read', 'issues: read']);
+	});
+
+	it('checks out the default branch and never PR code', () => {
+		const refs = [...issueJob.matchAll(/^\s+ref: (.+)$/gm)].map((match) => match[1]);
+
+		expect(refs).toStrictEqual(['${{ github.event.repository.default_branch }}']);
+		expect(issueJob).not.toMatch(/pull_request|head\.|github\.sha/);
+	});
+
+	it('runs only for issue events', () => {
+		expect(issueJob).toContain("github.event_name == 'issues'");
+	});
+});

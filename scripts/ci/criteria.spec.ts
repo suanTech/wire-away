@@ -5,6 +5,7 @@ import {
 	compareCriteria,
 	linkedIssues,
 	parseChecklist,
+	scopeToIssue,
 	stripVerifyBlock
 } from './criteria.ts';
 
@@ -105,5 +106,21 @@ describe('checkCriteria', () => {
 			return fetchBody(issue);
 		});
 		expect(seen).toStrictEqual(['5']);
+	});
+});
+
+describe('scopeToIssue', () => {
+	const criteria = { '16': { 'A-1': 'one' }, '17': { 'B-1': 'two' } };
+
+	it('keeps only the edited issue when the mirror lists it', () => {
+		expect(scopeToIssue(criteria, 17)).toStrictEqual({ '17': { 'B-1': 'two' } });
+	});
+
+	it('returns nothing for an issue the mirror does not list', () => {
+		expect(scopeToIssue(criteria, 99)).toBeUndefined();
+	});
+
+	it('does not match on a prefix of the number', () => {
+		expect(scopeToIssue(criteria, 1)).toBeUndefined();
 	});
 });

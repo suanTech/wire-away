@@ -3,12 +3,15 @@ name: Criteria
 on:
   pull_request:
     types: [edited]
+  issues:
+    types: [edited]
 
 permissions: {}
 
 jobs:
   criteria:
     name: criteria
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -24,6 +27,27 @@ jobs:
         with:
           node-version: 24
       - name: Criteria match their issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/criteria.ts
+
+  issue-criteria:
+    name: issue-criteria
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: The edited issue still matches e2e/criteria.json
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/criteria.ts

@@ -81,15 +81,23 @@ export function checkCriteria(
 	return problems;
 }
 
-function pullRequestBody() {
+export function scopeToIssue(criteria: Criteria, issue: number): Criteria | undefined {
+	const mirrored = criteria[String(issue)];
+	return mirrored === undefined ? undefined : { [String(issue)]: mirrored };
+}
+
+function eventPayload() {
 	const eventPath = process.env.GITHUB_EVENT_PATH;
-	if (eventPath === undefined) {
-		return '';
-	}
-	const event = JSON.parse(fs.readFileSync(eventPath, 'utf8')) as {
-		pull_request?: { body?: string | null };
-	};
-	return event.pull_request?.body ?? '';
+	return eventPath === undefined
+		? {}
+		: (JSON.parse(fs.readFileSync(eventPath, 'utf8')) as {
+				issue?: { number?: number };
+				pull_request?: { body?: string | null };
+			});
+}
+
+function pullRequestBody() {
+	return eventPayload().pull_request?.body ?? '';
 }
 
 function fetchIssueBody(repository: string) {
@@ -105,7 +113,13 @@ if (import.meta.main) {
 		console.error('GITHUB_REPOSITORY is not set. Example: GITHUB_REPOSITORY=suanTech/wire-away');
 		process.exit(2);
 	}
-	const criteria = JSON.parse(fs.readFileSync('e2e/criteria.json', 'utf8')) as Criteria;
+	const mirror = JSON.parse(fs.readFileSync('e2e/criteria.json', 'utf8')) as Criteria;
+	const edited = eventPayload().issue?.number;
+	const criteria = edited === undefined ? mirror : scopeToIssue(mirror, edited);
+	if (criteria === undefined) {
+		console.log(`Issue #${String(edited)} is not in e2e/criteria.json; nothing to check.`);
+		process.exit(0);
+	}
 	const problems = checkCriteria(criteria, pullRequestBody(), fetchIssueBody(repository));
 	for (const problem of problems) {
 		console.error(problem);
