@@ -11,3 +11,5 @@ export const proofRun = process.env.PROOF_RUN ?? '';
 export const proofCapture = process.env.PROOF_CAPTURE === '1';
 
 export const proofMap = JSON.parse(process.env.PROOF_MAP ?? '{}') as Record<string, string>;
+
+export const mailFile = process.env.E2E_MAIL_FILE ?? '';
