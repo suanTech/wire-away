@@ -46,14 +46,24 @@ Invites are emailed. Without `RESEND_API_KEY`, outside production, they are prin
 
 ## Scripts
 
-| Script                    | What it does                                    |
-| ------------------------- | ----------------------------------------------- |
-| `pnpm dev`                | Start the dev server                            |
-| `pnpm check`              | Typecheck, lint, tests, knip and the CI checks  |
-| `pnpm db:up` / `db:down`  | Start or stop the local Postgres (port 54329)   |
-| `pnpm db:migrate`         | Apply migrations                                |
-| `pnpm db:generate`        | Create a migration after a schema change        |
-| `pnpm workshop:bootstrap` | Create a workshop and invite its first approver |
+| Script                    | What it does                                         |
+| ------------------------- | ---------------------------------------------------- |
+| `pnpm dev`                | Start the dev server                                 |
+| `pnpm check`              | Typecheck, lint, tests, knip and the CI checks       |
+| `pnpm verify`             | Run the checks, both builds and the browser journeys |
+| `pnpm e2e:install`        | Install the Playwright browsers                      |
+| `pnpm db:up` / `db:down`  | Start or stop the local Postgres (port 54329)        |
+| `pnpm db:migrate`         | Apply migrations                                     |
+| `pnpm db:generate`        | Create a migration after a schema change             |
+| `pnpm workshop:bootstrap` | Create a workshop and invite its first approver      |
+
+## Browser checks
+
+`pnpm verify` runs `pnpm check`, builds the app twice (the normal build and an e2e build that captures mail), then runs Playwright journeys against the built server on phone Chromium, desktop Chromium and phone WebKit. Journeys use seeded fake data in a throwaway `wireaway_e2e` database.
+
+Before the first run, start Postgres with `pnpm db:up` and install the browsers with `pnpm e2e:install`.
+
+The report lands in `artifacts/<sha>/<run>/index.html`, with `summary.json`, the captured mail and a screenshot for every step. Open it to see each criterion, route and viewport. On pull requests CI uploads the same folder as an artifact kept for 14 days and writes a summary into the PR description.
 
 ## Docs
 
