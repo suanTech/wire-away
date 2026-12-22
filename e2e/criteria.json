@@ -7,7 +7,7 @@
 		"MEMBERS-3": "A reviewer sees the member list but no pending invites and no invite form, and posting to the invite action directly is refused with 403.",
 		"MEMBERS-4": "With JavaScript disabled, a member can open the account and Members sheets and close them, and an approver can send an invite, see it confirmed for that address and have the email captured.",
 		"LAYOUT-1": "The sign-in page, home, account sheet and Members sheet have no horizontal page scroll at 390 px on phone Chromium and phone WebKit, and at desktop width.",
-		"HARNESS-1": "The evidence report links every screenshot to its criterion, route and viewport, every link opens, and screenshots from different viewports differ.",
+		"HARNESS-1": "The evidence report links every screenshot to its criterion, route and viewport, every link opens, and every phone WebKit screenshot differs from the phone Chromium one for the same step.",
 		"HARNESS-2": "A deliberately failing check fails its step, keeps a failure screenshot and trace, and is shown unchecked in the report."
 	}
 }

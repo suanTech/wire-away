@@ -1,5 +1,5 @@
 import type { Page, TestInfo } from '@playwright/test';
-import { differsFromDesktop, fileSize, reportUrl } from './harness/evidence.ts';
+import { differsFromTwin, fileSize, reportUrl } from './harness/evidence.ts';
 import { expect, test } from './proof.ts';
 
 function rowFor(page: Page, info: TestInfo) {
@@ -21,7 +21,7 @@ test('HARNESS-1 follow the browser evidence', async ({ page, prove }, info) => {
 		.evaluateAll((anchors) => anchors.map((anchor) => (anchor as HTMLAnchorElement).href));
 	const screenshots = links.filter((link) => link.endsWith('.png'));
 	await prove(
-		'Every screenshot opens at this project viewport and differs from desktop',
+		'Every screenshot opens at this project viewport and differs from its twin for the same step',
 		async () => {
 			const { width, height } = info.project.use.viewport ?? { width: 0, height: 0 };
 			for (const link of screenshots) {
@@ -34,7 +34,7 @@ test('HARNESS-1 follow the browser evidence', async ({ page, prove }, info) => {
 						(img as HTMLImageElement).naturalHeight
 					]);
 				expect(size).toEqual([width, height]);
-				expect(differsFromDesktop(link, info.project.name)).toBe(true);
+				expect(differsFromTwin(link, info.project.name)).toBe(true);
 			}
 		}
 	);

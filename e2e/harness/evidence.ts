@@ -11,10 +11,16 @@ export function fileSize(base: string, href: string | null) {
 	return href === null ? 0 : fs.readFileSync(new URL(href, base)).length;
 }
 
-export function differsFromDesktop(link: string, project: string) {
-	const twin = link.replace(`/${project}/`, '/desktop/');
-	if (project === 'desktop' || !fs.existsSync(fileURLToPath(twin))) {
-		return true;
+const twins: Record<string, string> = { phone: 'webkit', webkit: 'phone', desktop: 'phone' };
+
+export function differsFromTwin(link: string, project: string) {
+	const twin = twins[project];
+	if (twin === undefined) {
+		return false;
 	}
-	return !fs.readFileSync(fileURLToPath(link)).equals(fs.readFileSync(fileURLToPath(twin)));
+	const other = link.replace(`/${project}/`, `/${twin}/`);
+	if (other === link || !fs.existsSync(fileURLToPath(other))) {
+		return false;
+	}
+	return !fs.readFileSync(fileURLToPath(link)).equals(fs.readFileSync(fileURLToPath(other)));
 }
