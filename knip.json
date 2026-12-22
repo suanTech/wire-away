@@ -6,7 +6,6 @@
 		"scripts/ci/*.ts",
 		"scripts/test-extraction.mjs",
 		"eslint/rules/*.ts",
-		"playwright.config.ts",
 		"e2e/*.spec.ts",
 		"e2e/harness/reporter.ts",
 		"e2e/db/reset.ts",
