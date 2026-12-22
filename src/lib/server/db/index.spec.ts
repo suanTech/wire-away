@@ -66,9 +66,17 @@ describe('database client lifecycle', () => {
 		const { getDb, closeDb } = await load();
 		getDb();
 		await closeDb();
+		expect(process.listenerCount(EVENT)).toBe(0);
 		emitter.emit(EVENT);
 
 		expect(created.close).toHaveBeenCalledTimes(1);
 		expect(process.listenerCount(EVENT)).toBe(0);
+	});
+
+	it('closing without a client is harmless', async () => {
+		const { closeDb } = await load();
+
+		await expect(closeDb()).resolves.toBeUndefined();
+		expect(created.close).not.toHaveBeenCalled();
 	});
 });
