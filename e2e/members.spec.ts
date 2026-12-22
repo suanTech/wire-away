@@ -17,7 +17,7 @@ async function invite(page: Page, address: string) {
 
 test('MEMBERS-1 approver sees members and pending invites', async ({ page, prove, seed }) => {
 	const mine = await seed();
-	const other = await seed();
+	const other = await seed({ cast: 'second' });
 	await mine.signIn(mine.approver);
 	await page.goto('/');
 	await page.getByRole('link', { name: 'Account' }).click();
@@ -46,6 +46,8 @@ test('MEMBERS-1 approver sees members and pending invites', async ({ page, prove
 		const text = await page.evaluate(() => document.body.innerText);
 		for (const hidden of [
 			other.workshop.name,
+			other.approver.name,
+			other.reviewer.name,
 			other.approver.email,
 			other.reviewer.email,
 			other.invite.email

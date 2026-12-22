@@ -117,6 +117,18 @@ describe('seeding', () => {
 		expect(second.approver.email).not.toBe(first.approver.email);
 	});
 
+	it('gives the second cast different names from the first', async () => {
+		const first = await seedWorkshop(db);
+		const second = await seedWorkshop(db, { cast: 'second' });
+		const names = [
+			first.approver.name,
+			first.reviewer.name,
+			second.approver.name,
+			second.reviewer.name
+		];
+		expect(new Set(names).size).toBe(4);
+	});
+
 	it('seeds a long name and address on request', async () => {
 		const plain = await seedWorkshop(db);
 		const long = await seedWorkshop(db, { longNames: true });

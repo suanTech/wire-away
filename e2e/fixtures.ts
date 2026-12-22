@@ -13,7 +13,7 @@ type Person = SeededWorkshop['approver'];
 type Seeded = SeededWorkshop & { signIn: (person: Person) => Promise<void> };
 
 type Fixtures = {
-	seed: (options?: { longNames?: boolean }) => Promise<Seeded>;
+	seed: (options?: { longNames?: boolean; cast?: 'first' | 'second' }) => Promise<Seeded>;
 };
 
 function readMail(): Mail[] {

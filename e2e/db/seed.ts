@@ -17,6 +17,11 @@ export type SeededWorkshop = {
 
 const inviteCreatedAt = new Date('2026-03-14T23:30:00.000Z');
 
+const casts = {
+	first: { approver: 'Ada Approver', reviewer: 'Rex Reviewer' },
+	second: { approver: 'Nia Neighbour', reviewer: 'Oscar Outsider' }
+};
+
 const longName = 'Ada Approver-With-An-Exceptionally-Long-Family-Name-For-Wrapping';
 
 export function openSeedDb(url: string) {
@@ -55,8 +60,9 @@ export async function seedInvite(
 
 export async function seedWorkshop(
 	db: Db,
-	options: { longNames?: boolean } = {}
+	options: { longNames?: boolean; cast?: 'first' | 'second' } = {}
 ): Promise<SeededWorkshop> {
+	const names = casts[options.cast ?? 'first'];
 	const suffix = randomUUID().slice(0, 8);
 	const name = `E2E ${suffix}`;
 	const [workshop] = await db.insert(workshops).values({ name }).returning({ id: workshops.id });
@@ -66,13 +72,13 @@ export async function seedWorkshop(
 	const local = options.longNames === true ? 'ada.approver.with.a.very.long.address' : 'ada';
 	const approver = await seedMember(db, {
 		workshopId: workshop.id,
-		name: options.longNames === true ? longName : 'Ada Approver',
+		name: options.longNames === true ? longName : names.approver,
 		email: `${local}-${suffix}@example.test`,
 		role: 'approver'
 	});
 	const reviewer = await seedMember(db, {
 		workshopId: workshop.id,
-		name: 'Rex Reviewer',
+		name: names.reviewer,
 		email: `rex-${suffix}@example.test`,
 		role: 'reviewer'
 	});
