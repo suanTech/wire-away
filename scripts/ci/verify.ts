@@ -156,7 +156,9 @@ async function stopServer(child: ChildProcess | undefined) {
 	}
 	const exited = new Promise((resolve) => child.once('exit', resolve));
 	child.kill('SIGTERM');
+	const forced = setTimeout(() => child.kill('SIGKILL'), 5000);
 	await exited;
+	clearTimeout(forced);
 }
 
 function readResults(dir: string): Results {
