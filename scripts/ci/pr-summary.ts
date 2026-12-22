@@ -123,8 +123,8 @@ export function renderBlock(summary: Summary, artifactUrl: string) {
 		'',
 		`Screenshots: ${counts}`,
 		summary.probe.failedAsExpected
-			? 'Negative control: PROBE-1 failed as expected in 3 of 3 projects.'
-			: 'Negative control: PROBE-1 did not fail as expected.',
+			? 'Negative controls: every probe failed as expected in 3 of 3 projects.'
+			: 'Negative controls: a probe did not fail as expected.',
 		...summary.problems.map((problem) => `Problem: ${plain(problem)}`),
 		artifactUrl === ''
 			? 'No evidence report was uploaded.'

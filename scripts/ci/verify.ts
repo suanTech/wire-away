@@ -249,19 +249,29 @@ async function appSuite(run: Run) {
 	return suite;
 }
 
+const probes: Record<string, string> = {
+	'PROBE-1': 'KNOWN_BAD_PROBE',
+	'PROBE-2': 'At least one assertion is required'
+};
+
 async function probeSuite(run: Run) {
-	const suite = await playwright(run, 'probe', ['probe.spec.ts'], { 'PROBE-1': 'fixture' });
+	const suite = await playwright(
+		run,
+		'probe',
+		['probe.spec.ts'],
+		Object.fromEntries(Object.keys(probes).map((id) => [id, 'fixture']))
+	);
 	if (run.capture) {
 		writeReport(suite.dir, suite.review, run.token, 'Negative control');
 	}
 	const rows = suite.data.rows;
 	const proper =
 		suite.code === 1 &&
-		rows.length === 3 &&
+		rows.length === 3 * Object.keys(probes).length &&
 		rows.every(
 			(row) =>
 				row.status === 'failed' &&
-				(row.error ?? '').includes('KNOWN_BAD_PROBE') &&
+				(row.error ?? '').includes(probes[row.id] ?? '\u0000') &&
 				(!run.capture ||
 					(row.files.some((file) => file.filename.endsWith('.zip')) &&
 						row.files.some((file) => file.filename.endsWith('.png'))))
@@ -271,7 +281,7 @@ async function probeSuite(run: Run) {
 			`The probe did not fail as designed: exit ${String(suite.code)}, ${String(rows.length)} rows`
 		);
 	}
-	return `PROBE-1 failed as expected in ${String(rows.length)} of 3 projects`;
+	return `${String(Object.keys(probes).length)} probes failed as expected in 3 of 3 projects`;
 }
 
 function finalAudit(run: Run, app: Row[], report: Row[]) {

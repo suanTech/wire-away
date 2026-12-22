@@ -42,7 +42,7 @@ test('HARNESS-1 follow the browser evidence', async ({ page, prove }, info) => {
 
 test('HARNESS-2 inspect a real failed assertion', async ({ page, prove }, info) => {
 	await page.goto(reportUrl('probe'));
-	const row = rowFor(page, info);
+	const row = rowFor(page, info).filter({ hasText: 'PROBE-1' });
 	await prove('The wrong heading stays unchecked with a failure trace and screenshot', async () => {
 		await expect(row).toContainText('☐');
 		await expect(row).toContainText('KNOWN_BAD_PROBE');

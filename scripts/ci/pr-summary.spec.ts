@@ -90,7 +90,7 @@ describe('renderBlock', () => {
 	it('says so when the probe did not behave and when there is no artifact', () => {
 		const text = renderBlock(summary({ probe: { failedAsExpected: false } }), '');
 
-		expect(text).toContain('did not fail as expected');
+		expect(text).toContain('a probe did not fail as expected');
 		expect(text).toContain('No evidence report was uploaded.');
 	});
 

@@ -58,7 +58,7 @@ export default class EvidenceReporter implements Reporter {
 		const prefix = path.join(issue, id.replace(/[^A-Z0-9-]/g, '_'), project);
 		const error = result.errors.map((item) => item.message ?? '').join('\n');
 		if (error !== '') {
-			const expected = id === 'PROBE-1' && error.includes('KNOWN_BAD_PROBE');
+			const expected = id.startsWith('PROBE-');
 			process.stdout.write(
 				`${expected ? `Expected negative control recorded for ${project}` : error}\n`
 			);

@@ -8,3 +8,9 @@ test('PROBE-1 deliberately wrong heading', async ({ page, prove }) => {
 		);
 	});
 });
+
+test('PROBE-2 a step that asserts nothing', async ({ page, prove }) => {
+	await prove('Looks at the page without asserting', async () => {
+		await page.goto('/sign-in');
+	});
+});

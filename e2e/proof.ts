@@ -1,15 +1,30 @@
-import { test as base, expect } from '@playwright/test';
+import { test as base, expect as baseExpect } from '@playwright/test';
 import { previewUrl, proofCapture, proofRun } from './env.ts';
 
-export { expect };
+let assertions = 0;
+
+type Callable = (...args: unknown[]) => unknown;
+
+function counted<Fn extends object>(fn: Fn, members: string[] = []): Fn {
+	return new Proxy(fn, {
+		apply(target, thisArg: unknown, args: unknown[]) {
+			assertions++;
+			return Reflect.apply(target as unknown as Callable, thisArg, args);
+		},
+		get(target, property, receiver: unknown) {
+			const value: unknown = Reflect.get(target, property, receiver);
+			return members.includes(String(property)) && typeof value === 'function'
+				? counted(value)
+				: value;
+		}
+	});
+}
+
+export const expect = counted(baseExpect, ['poll', 'soft']);
 
 type Options = { allowConsole?: RegExp[] };
 
-type Prove = (
-	description: string,
-	assertions: () => Promise<void>,
-	options?: Options
-) => Promise<void>;
+type Prove = (description: string, work: () => Promise<void>, options?: Options) => Promise<void>;
 
 type Problem = { kind: 'console' | 'page' | 'request'; text: string };
 
@@ -46,10 +61,15 @@ export const test = base.extend<{ prove: Prove }>({
 			}
 		});
 		let steps = 0;
-		await use(async (description, assertions, options = {}) => {
+		await use(async (description, work, options = {}) => {
 			await base.step(`${id} · ${description}`, async () => {
-				await assertions();
-				expect(unexpected(problems.splice(0), options.allowConsole ?? [])).toEqual([]);
+				assertions = 0;
+				await work();
+				baseExpect(
+					assertions,
+					'At least one assertion is required in each prove() step'
+				).toBeGreaterThan(0);
+				baseExpect(unexpected(problems.splice(0), options.allowConsole ?? [])).toEqual([]);
 				steps++;
 				if (!proofCapture) {
 					return;
@@ -70,9 +90,9 @@ export const test = base.extend<{ prove: Prove }>({
 				});
 			});
 		});
-		expect(unexpected(problems, [])).toEqual([]);
+		baseExpect(unexpected(problems, [])).toEqual([]);
 		if (info.status === 'passed') {
-			expect(steps, 'At least one asserted step is required').toBeGreaterThan(0);
+			baseExpect(steps, 'At least one asserted step is required').toBeGreaterThan(0);
 		}
 	}
 });
