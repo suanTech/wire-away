@@ -156,9 +156,14 @@ async function stopServer(child: ChildProcess | undefined) {
 	}
 	const exited = new Promise((resolve) => child.once('exit', resolve));
 	child.kill('SIGTERM');
-	const forced = setTimeout(() => child.kill('SIGKILL'), 5000);
+	const outcome = { killed: false };
+	const forced = setTimeout(() => {
+		outcome.killed = true;
+		child.kill('SIGKILL');
+	}, 5000);
 	await exited;
 	clearTimeout(forced);
+	process.stdout.write(`Server stopped on ${outcome.killed ? 'SIGKILL fallback' : 'SIGTERM'}\n`);
 }
 
 function readResults(dir: string): Results {
