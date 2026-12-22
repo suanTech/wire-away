@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+	applyBlock,
 	buildBlock,
 	endMarker,
 	parseSummary,
@@ -232,5 +233,51 @@ describe('buildBlock', () => {
 
 	it('refuses a head sha that is not a commit sha', () => {
 		expect(() => buildBlock(dir, '../x', '', 'success')).toThrow('HEAD_SHA');
+	});
+});
+
+describe('applyBlock', () => {
+	function bodies(...versions: string[]) {
+		const written: string[] = [];
+		let reads = 0;
+		return {
+			written,
+			reads: () => reads,
+			read: () => versions[Math.min(reads++, versions.length - 1)] ?? '',
+			write: (body: string) => written.push(body)
+		};
+	}
+
+	it('writes once when the description did not change in between', () => {
+		const run = bodies('text');
+		applyBlock(run.read, run.write, block);
+
+		expect(run.written).toStrictEqual([`text\n\n${block}`]);
+	});
+
+	it('retries once with the newer text when the text outside the block changed', () => {
+		const run = bodies('text', 'text edited', 'text edited');
+		applyBlock(run.read, run.write, block);
+
+		expect(run.written).toStrictEqual([`text edited\n\n${block}`]);
+	});
+
+	it('gives up loudly when the description keeps changing', () => {
+		const run = bodies('a', 'b', 'c', 'd');
+
+		expect(() => {
+			applyBlock(run.read, run.write, block);
+		}).toThrow('kept changing');
+		expect(run.written).toStrictEqual([]);
+	});
+
+	it('ignores a change inside the block itself', () => {
+		const run = bodies(
+			`x\n${startMarker}\nold\n${endMarker}`,
+			`x\n${startMarker}\nother\n${endMarker}`
+		);
+		applyBlock(run.read, run.write, block);
+
+		expect(run.written).toStrictEqual([`x\n${block}`]);
 	});
 });

@@ -216,6 +216,18 @@ export function upsertVerifyBlock(body: string, block: string) {
 	return `${body.slice(0, from)}${block}${body.slice(to + endMarker.length)}`;
 }
 
+export function applyBlock(read: () => string, write: (body: string) => void, block: string) {
+	for (let attempt = 0; attempt < 2; attempt++) {
+		const before = read();
+		const latest = read();
+		if (upsertVerifyBlock(latest, '') === upsertVerifyBlock(before, '')) {
+			write(upsertVerifyBlock(latest, block));
+			return;
+		}
+	}
+	throw new Error('The PR description kept changing while the verify block was being written');
+}
+
 function readBody(repository: string, pull: string) {
 	return execFileSync('gh', ['api', `repos/${repository}/pulls/${pull}`, '--jq', '.body // ""'], {
 		encoding: 'utf8'
@@ -251,10 +263,19 @@ if (import.meta.main) {
 		process.env.ARTIFACT_URL ?? '',
 		process.env.VERIFY_RESULT ?? ''
 	);
-	const before = readBody(repository, pull);
-	console.log(`PR description before the update:\n${before}`);
+	let latest = '';
 	try {
-		writeBody(repository, pull, upsertVerifyBlock(before, block));
+		applyBlock(
+			() => {
+				latest = readBody(repository, pull);
+				return latest;
+			},
+			(body) => {
+				console.log(`PR description before the update:\n${latest}`);
+				writeBody(repository, pull, body);
+			},
+			block
+		);
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : String(error));
 		process.exit(1);
