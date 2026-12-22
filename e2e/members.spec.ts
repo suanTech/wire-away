@@ -48,6 +48,20 @@ async function roleLabelsBySeed(page: Page, mine: SeededWorkshop) {
 	};
 }
 
+type ActionResult = { type: string; status: number };
+
+async function postInvite(page: Page, address: string) {
+	const response = await page.request.post('/?sheet=members&/invite', {
+		form: { email: address, role: 'reviewer' },
+		headers: {
+			origin: originOf(page),
+			accept: 'application/json',
+			'x-sveltekit-action': 'true'
+		}
+	});
+	return { http: response.status(), result: (await response.json()) as ActionResult };
+}
+
 async function invite(page: Page, address: string) {
 	const dialog = dialogOf(page, 'Members');
 	await dialog.getByLabel('Email').fill(address);
@@ -120,13 +134,22 @@ test('MEMBERS-3 reviewer sees no invites and cannot invite', async ({ page, prov
 		await expect(dialog.getByRole('button', { name: 'Send invite' })).toHaveCount(0);
 	});
 	const target = newAddress();
-	await prove('Posting to the invite action directly is refused', async () => {
-		const response = await page.request.post('/?sheet=members&/invite', {
-			form: { email: target, role: 'reviewer' },
-			headers: { origin: originOf(page) }
-		});
-		expect(response.status()).toBe(403);
-		expect(mailTo(target)()).toHaveLength(0);
+	await prove(
+		'The invite action refuses a reviewer as a failed action, not a CSRF block',
+		async () => {
+			const { result } = await postInvite(page, target);
+			expect(result.type).toBe('failure');
+			expect(result.status).toBe(403);
+			expect(mailTo(target)()).toHaveLength(0);
+		}
+	);
+	await mine.signIn(mine.approver);
+	const accepted = newAddress();
+	await prove('The same request from an approver is accepted and mails the address', async () => {
+		const { http, result } = await postInvite(page, accepted);
+		expect(http).toBe(200);
+		expect(result.type).toBe('success');
+		await expect.poll(mailTo(accepted)).toHaveLength(1);
 	});
 });
 
