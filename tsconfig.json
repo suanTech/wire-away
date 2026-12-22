@@ -17,6 +17,8 @@
 		"drizzle.config.ts",
 		"eslint",
 		"scripts/ci",
+		"e2e",
+		"playwright.config.ts",
 		"scripts/workshop-bootstrap.ts"
 	]
 }

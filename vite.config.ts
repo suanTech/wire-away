@@ -28,7 +28,8 @@ export default defineConfig({
 					include: [
 						'src/**/*.{test,spec}.{js,ts}',
 						'eslint/**/*.{test,spec}.{js,ts}',
-						'scripts/ci/**/*.{test,spec}.{js,ts}'
+						'scripts/ci/**/*.{test,spec}.{js,ts}',
+						'e2e/db/**/*.test.ts'
 					],
 					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}', '**/*.pg.spec.ts'],
 					provide: { testDatabaseUrl: env.TEST_DATABASE_URL ?? '', ci: env.CI === 'true' }

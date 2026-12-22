@@ -15,3 +15,7 @@ bun.lockb
 /prototype/
 /tmp/
 /drizzle/
+/build-e2e/
+/artifacts/
+/test-results/
+/playwright-report/
