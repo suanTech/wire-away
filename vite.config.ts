@@ -5,7 +5,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 
 const env = loadEnv('test', process.cwd(), '');
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
 	plugins: [
 		sveltekit({
 			compilerOptions: {
@@ -13,9 +13,11 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 
-			adapter: adapter()
+			adapter: adapter({ out: mode === 'e2e' ? 'build-e2e' : 'build' })
 		})
 	],
+	resolve:
+		mode === 'e2e' ? { alias: { '#lib/server/mail/capture.ts': './e2e/app/capture.e2e.ts' } } : {},
 	test: {
 		expect: { requireAssertions: true },
 		testTimeout: 20_000,
@@ -47,4 +49,4 @@ export default defineConfig({
 			}
 		]
 	}
-});
+}));
