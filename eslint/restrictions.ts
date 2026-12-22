@@ -56,6 +56,34 @@ const noCsrfOverride: Restriction[] = [
 	message: "Keep SvelteKit's Origin check on. Do not override csrf."
 }));
 
+const e2eMode = "ConditionalExpression[test.left.name='mode'][test.right.value='e2e']";
+const aliasProperty = "Property[key.name='alias']";
+
+const aliasOnlyInE2e: Restriction[] = [
+	{
+		selector: `${aliasProperty}:not(${e2eMode} > ObjectExpression.consequent ${aliasProperty})`,
+		message: "resolve.alias may only appear in the mode === 'e2e' branch."
+	},
+	{
+		selector: `${aliasProperty} > ArrayExpression`,
+		message: 'Write aliases as an object so each target can be checked.'
+	},
+	{
+		selector: `${aliasProperty} > ObjectExpression > Property:not([value.type='Literal'][value.value=/^\\.\\/e2e\\/app\\//])`,
+		message: 'Alias targets must be string literals under ./e2e/app/.'
+	}
+];
+
+const onlyNodeAndSiblings: Restriction = {
+	selector: 'ImportDeclaration[source.value!=/^(node:[a-z/_]+|\\.\\/[a-z-]+\\.ts)$/]',
+	message: 'The e2e runner may import only node: modules and its sibling scripts/ci files.'
+};
+
+const captureViaAlias: Restriction = {
+	selector: 'ImportDeclaration[source.value=/^\\..*\\/capture(\\.[jt]s)?$/]',
+	message: 'Import capture as #lib/server/mail/capture.ts so the e2e build can alias it.'
+};
+
 const noStyleProps: Restriction = {
 	selector:
 		"VariableDeclarator[init.callee.name='$props'] > ObjectPattern > Property[key.name=/^(class|style)$/]",
@@ -94,6 +122,9 @@ export const restrictions: Linter.Config[] = [
 	),
 	only(['src/lib/ui/**/*.{ts,svelte}'], [processEnv, noStyleProps]),
 	only(['src/lib/server/mail/**/*.ts'], [processEnv]),
-	only(['vite.config.ts', 'svelte.config.{js,ts}'], noCsrfOverride),
+	only(['src/lib/server/mail/index.ts'], [processEnv, captureViaAlias]),
+	only(['svelte.config.{js,ts}'], noCsrfOverride),
+	only(['vite.config.ts'], [...noCsrfOverride, ...aliasOnlyInE2e]),
+	only(['scripts/ci/verify.ts'], [onlyNodeAndSiblings]),
 	consoleAllowed
 ];

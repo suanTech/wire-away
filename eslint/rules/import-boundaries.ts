@@ -7,6 +7,8 @@ type Options = {
 	db?: { allow: string[]; message: string };
 	store?: { allowTypeImports: boolean };
 	wiring?: boolean;
+	testOnly?: boolean;
+	isolated?: { allow: string[] };
 };
 
 type TypedNode = { importKind?: string; exportKind?: string };
@@ -76,12 +78,51 @@ function layerViolation(options: Options, target: string, isType: boolean) {
 	}
 }
 
+const testHelperFile = /(?:^|\/)test-[^/]*\.[jt]s$|\.e2e\.ts$/;
+const sessionCookie = 'e2e/session-cookie';
+
+function isTestTarget(target: string, allowTestHelpers: boolean) {
+	const base = path.posix.basename(target);
+	return (
+		target.startsWith('e2e/') ||
+		(!allowTestHelpers && /^test-/.test(base)) ||
+		/\.(?:spec|cases|e2e)$/.test(base)
+	);
+}
+
+function testOnlyViolation(options: Options, target: string, filename: string) {
+	if (!options.testOnly) {
+		return null;
+	}
+	const helper = testHelperFile.test(filename);
+	if ((helper && target === sessionCookie) || !isTestTarget(target, helper)) {
+		return null;
+	}
+	return 'Test code and the e2e harness may not be imported by app code.';
+}
+
+function isolatedViolation(options: Options, specifier: string, target: string | null) {
+	const isolated = options.isolated;
+	if (!isolated) {
+		return null;
+	}
+	const reachesApp = /^\$(?:app|env)\//.test(specifier) || target?.startsWith('src/') === true;
+	if (!reachesApp || (target !== null && isolated.allow.includes(target))) {
+		return null;
+	}
+	return 'The e2e harness talks to the app through the browser, not through its code.';
+}
+
 function violation(options: Options, specifier: string, isType: boolean, file: [string, string]) {
 	if (options.drivers && matchesPackage(specifier, options.drivers)) {
 		return options.driverMessage ?? 'This package is reserved for the database layer.';
 	}
 	const target = resolveTarget(specifier, file[0], file[1]);
-	return target === null ? null : layerViolation(options, target, isType);
+	const isolated = isolatedViolation(options, specifier, target);
+	if (isolated || target === null) {
+		return isolated;
+	}
+	return testOnlyViolation(options, target, file[0]) ?? layerViolation(options, target, isType);
 }
 
 const rule: Rule.RuleModule = {

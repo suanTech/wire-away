@@ -34,10 +34,16 @@ function block(files: string[], options: Options, ignores: string[] = []): Linte
 		files,
 		ignores: [...ignores, ...testFiles],
 		rules: {
-			'local/import-boundaries': ['error', { drivers: driver, driverMessage, ...options }]
+			'local/import-boundaries': [
+				'error',
+				{ drivers: driver, driverMessage, testOnly: true, ...options }
+			]
 		}
 	};
 }
+
+const e2eDb = ['src/lib/server/db/schema', 'src/lib/server/db/client'];
+const e2eDriverMessage = 'Only e2e/db/** may use the database driver.';
 
 const layered = [
 	'src/lib/server/db/**',
@@ -49,6 +55,11 @@ const layered = [
 ];
 
 export const boundaries: Linter.Config[] = [
+	{
+		files: layered,
+		ignores: testFiles,
+		rules: { 'local/import-boundaries': ['error', { testOnly: true }] }
+	},
 	block(
 		[...sourceFiles, ...scriptFiles],
 		{
@@ -80,5 +91,19 @@ export const boundaries: Linter.Config[] = [
 	block(['scripts/**/*.{ts,js,mjs,cjs}'], {
 		db: { allow: [], message: 'Scripts call the CLI wiring in src/lib/server/cli.ts only.' },
 		store: { allowTypeImports: false }
-	})
+	}),
+	{
+		files: ['e2e/**/*.ts'],
+		ignores: ['e2e/db/**'],
+		rules: {
+			'local/import-boundaries': [
+				'error',
+				{ drivers: driver, driverMessage: e2eDriverMessage, isolated: { allow: [] } }
+			]
+		}
+	},
+	{
+		files: ['e2e/db/**/*.ts'],
+		rules: { 'local/import-boundaries': ['error', { isolated: { allow: e2eDb } }] }
+	}
 ];

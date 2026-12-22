@@ -63,7 +63,45 @@ describe('restricted syntax', () => {
 		['src/lib/ui/Button.svelte', '<script>let { style, variant } = $props();</script>'],
 		['src/lib/server/auth/actor.ts', 'const a = process.env.X;'],
 		['src/lib/server/x.ts', 'const a = process.env.X;'],
-		['src/routes/+page.server.ts', 'const a = process.env.X;']
+		['src/routes/+page.server.ts', 'const a = process.env.X;'],
+		['scripts/ci/verify.ts', "import { x } from '#lib/server/cli.ts';"],
+		['scripts/ci/verify.ts', "import postgres from 'postgres';"],
+		['scripts/ci/verify.ts', "import { x } from '../../e2e/env.ts';"],
+		['scripts/ci/verify.ts', "import { x } from 'zod';"],
+		['scripts/ci/verify.ts', "import { x } from './sub/other.ts';"],
+		['src/lib/server/mail/index.ts', "import { capture } from './capture.ts';"],
+		['src/lib/server/mail/index.ts', "import { capture } from './capture';"],
+		['src/lib/server/mail/index.ts', "import { capture } from '../mail/capture.js';"],
+		['src/lib/server/mail/index.ts', 'const a = process.env.X;'],
+		['vite.config.ts', "export default { resolve: { alias: { a: './e2e/app/a.ts' } } };"],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => ({ resolve: { alias: { a: './e2e/app/a.ts' } } });"
+		],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => (mode === 'production' ? { resolve: { alias: { a: './e2e/app/a.ts' } } } : {});"
+		],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => (mode === 'e2e' ? {} : { resolve: { alias: { a: './e2e/app/a.ts' } } });"
+		],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => (mode === 'e2e' ? { resolve: { alias: { a: './src/a.ts' } } } : {});"
+		],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => (mode === 'e2e' ? { resolve: { alias: { a: target } } } : {});"
+		],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => (mode === 'e2e' ? { resolve: { alias: [{ find: 'a', replacement: './e2e/app/a.ts' }] } } : {});"
+		],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => (mode === 'e2e' ? { resolve: { alias: { a: './e2e/app/a.ts', b: './x.ts' } } } : {});"
+		]
 	])('flags %s: %s', (file, source) => {
 		expect(violations(file, source)).toContain(flagged[0]);
 	});
@@ -81,7 +119,22 @@ describe('restricted syntax', () => {
 		['vite.config.ts', 'export default { plugins: [] };'],
 		['vite.config.ts', 'const a = process.env.X;'],
 		['scripts/x.ts', 'const a = process.env.X;'],
-		['src/env.ts', 'const a = process.env.X;']
+		['src/env.ts', 'const a = process.env.X;'],
+		['scripts/ci/verify.ts', "import { spawn } from 'node:child_process';"],
+		['scripts/ci/verify.ts', "import { audit } from './verify-report.ts';"],
+		['scripts/ci/verify.ts', 'const a = process.env.X;'],
+		['scripts/ci/criteria.ts', "import { createDb } from '#lib/server/db/client.ts';"],
+		['scripts/ci/db-drift.ts', "export { x } from './other.ts';"],
+		['src/lib/server/mail/index.ts', "import { capture } from '#lib/server/mail/capture.ts';"],
+		['src/lib/server/mail/index.ts', "import { createMailer } from './factory.ts';"],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => (mode === 'e2e' ? { resolve: { alias: { a: './e2e/app/a.ts' } } } : {});"
+		],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => ({ ...(mode === 'e2e' ? { resolve: { alias: { a: './e2e/app/a.ts' } } } : {}) });"
+		]
 	])('allows %s: %s', (file, source) => {
 		expect(violations(file, source)).toStrictEqual([]);
 	});
