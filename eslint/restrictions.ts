@@ -1,8 +1,8 @@
 import type { Linter } from 'eslint';
 
-type Restriction = { selector: string; message: string };
+export type Restriction = { selector: string; message: string };
 
-const processEnv: Restriction = {
+export const processEnv: Restriction = {
 	selector: "MemberExpression[object.name='process'][property.name='env']",
 	message: 'Read configuration through src/env.ts instead of process.env.'
 };
@@ -107,7 +107,7 @@ export const mailHtml: Linter.Config = {
 
 export const restrictions: Linter.Config[] = [
 	{
-		ignores: ['drizzle.config.ts', 'vite.config.ts', 'scripts/**', 'src/env.ts'],
+		ignores: ['drizzle.config.ts', 'vite.config.ts', 'scripts/**', 'src/env.ts', 'e2e/env.ts'],
 		rules: { 'no-restricted-syntax': ['error', processEnv] }
 	},
 	only(['src/lib/server/auth/actor.ts'], [processEnv]),

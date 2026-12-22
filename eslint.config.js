@@ -14,6 +14,7 @@ import noDynamicImport from './eslint/rules/no-dynamic-import.ts';
 import mailHtmlTag from './eslint/rules/mail-html-tag.ts';
 import noActorCast from './eslint/rules/no-actor-cast.ts';
 import noStylingOutsideUi from './eslint/rules/no-styling-outside-ui.ts';
+import { e2e } from './eslint/e2e.ts';
 import { mailHtml, restrictions } from './eslint/restrictions.ts';
 import { styling } from './eslint/styling.ts';
 
@@ -162,6 +163,7 @@ export default defineConfig(
 	},
 	{
 		files: testFiles,
+		ignores: ['e2e/**/*.spec.ts'],
 		plugins: { vitest },
 		rules: {
 			...vitest.configs.recommended.rules,
@@ -211,5 +213,6 @@ export default defineConfig(
 	{
 		files: ['eslint/rules/*.spec.ts'],
 		rules: { 'vitest/valid-title': 'off', 'vitest/valid-describe-callback': 'off' }
-	}
+	},
+	...e2e
 );

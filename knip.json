@@ -11,6 +11,5 @@
 		"e2e/harness/reporter.ts",
 		"e2e/db/reset.ts",
 		"e2e/app/capture.e2e.ts"
-	],
-	"ignoreDependencies": ["eslint-plugin-playwright"]
+	]
 }
