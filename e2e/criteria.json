@@ -1,0 +1,13 @@
+{
+	"16": {
+		"SIGNIN-1": "The sign-in page shows the Wire Away logo, one heading and a working \"Continue with Google\" form with no other links, in light and dark mode, with the brand fonts loaded from the app and no request leaving the app.",
+		"SIGNIN-2": "After a refused sign-in the page shows a no-access alert, distinct from the generic retry alert, and never shows the refused address or any email address, even when one is added to the URL.",
+		"MEMBERS-1": "An approver opens Members from the account sheet and sees every member with name, email and role, and each pending invite with its role and invited date, and nothing from another workshop.",
+		"MEMBERS-2": "An approver invites a new address as a reviewer. The sheet confirms the invite for that address, the address is still listed as waiting to join after a reload, and exactly one email was sent to that address with a link to the sign-in page and no token.",
+		"MEMBERS-3": "A reviewer sees the member list but no pending invites and no invite form, and posting to the invite action directly is refused with 403.",
+		"MEMBERS-4": "With JavaScript disabled, a member can open the account and Members sheets and close them, and an approver can send an invite, see it confirmed for that address and have the email captured.",
+		"LAYOUT-1": "The sign-in page, home, account sheet and Members sheet have no horizontal page scroll at 390 px on phone Chromium and phone WebKit, and at desktop width.",
+		"HARNESS-1": "The evidence report links every screenshot to its criterion, route and viewport, every link opens, and every phone WebKit screenshot differs from the phone Chromium one for the same step.",
+		"HARNESS-2": "A deliberately failing check fails its step, keeps a failure screenshot and trace, and is shown unchecked in the report."
+	}
+}

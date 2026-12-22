@@ -73,6 +73,121 @@ jobs:
         run: pnpm db:migrations
       - run: pnpm check
 
+  verify:
+    name: verify
+    needs: [check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: wireaway
+          POSTGRES_PASSWORD: wireaway
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U wireaway"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    outputs:
+      artifact-url: ${{ steps.upload.outputs.artifact-url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Criteria match their issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/criteria.ts
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install browsers and their system packages
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium webkit
+      - name: Install system packages for cached browsers
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium webkit
+      - run: pnpm build
+      - run: pnpm build:clean
+      - run: pnpm build:e2e
+      - run: pnpm e2e
+      - name: Upload the evidence report
+        id: upload
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-evidence
+          path: artifacts/
+          retention-days: 14
+          if-no-files-found: warn
+
+  verify-summary:
+    name: verify-summary
+    needs: [verify]
+    if: >-
+      !cancelled()
+      && github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/ci/pr-summary.ts
+          sparse-checkout-cone-mode: false
+      - name: Look for the summary writer on the base commit
+        id: writer
+        run: |
+          if [ -f scripts/ci/pr-summary.ts ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The verify summary starts after this change merges; the base commit has no scripts/ci/pr-summary.ts yet."
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.writer.outputs.present == 'true'
+        with:
+          node-version: 24
+      - id: download
+        if: steps.writer.outputs.present == 'true' && needs.verify.outputs.artifact-url != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: verify-evidence
+          path: evidence
+      - name: Write the verify block into the PR description
+        if: ${{ !cancelled() && steps.writer.outputs.present == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          ARTIFACT_URL: ${{ needs.verify.outputs.artifact-url }}
+        run: node scripts/ci/pr-summary.ts evidence
+
   mutation:
     name: mutation
     needs: [check]

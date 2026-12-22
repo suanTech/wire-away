@@ -20,6 +20,10 @@ prototype/
 node_modules
 /.svelte-kit
 /build
+/build-e2e/
+/artifacts/
+/test-results/
+/playwright-report/
 .env
 .env.*
 !.env.example
@@ -35,3 +39,6 @@ vite.config.ts.timestamp-*
 # Planning docs stay local
 docs/plans/
 docs/TODO.md
+
+*.bak
+*.orig

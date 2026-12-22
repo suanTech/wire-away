@@ -37,7 +37,7 @@ One workshop's data must never reach another. Enforce it in server-side queries 
 
 ## Email
 
-A mailer port in `src/lib/server/mail/` has a console adapter and a Resend adapter. If `RESEND_API_KEY` is set, Resend is used and `MAIL_FROM` is required. Without a key outside production, emails print to the console. In production a missing key makes sending fail and never falls back to the console. Tests never send real email.
+A mailer port in `src/lib/server/mail/` has a console adapter and a Resend adapter. If `RESEND_API_KEY` is set, Resend is used and `MAIL_FROM` is required. Without a key outside production, emails print to the console. In production a missing key makes sending fail and never falls back to the console. Tests never send real email. The e2e build (`vite build --mode e2e`) swaps `mail/capture.ts` for `e2e/app/capture.e2e.ts`, which writes each mail to stdout as a `mail_captured` JSON line for the runner to collect. `pnpm build:clean` fails if the production build contains it.
 
 ## Checks and tests
 
@@ -45,6 +45,9 @@ A mailer port in `src/lib/server/mail/` has a console adapter and a Resend adapt
 - Unit and service tests run on in-memory PGlite. `*.pg.spec.ts` run against real Postgres when `TEST_DATABASE_URL` is set; use only a `wireaway_test` database in the local docker Postgres (port 54329):
   `TEST_DATABASE_URL=postgres://wireaway:wireaway@127.0.0.1:54329/wireaway_test pnpm test`
 - CI uses a service container and fails if the URL is missing. The pg specs share one database, so they run in their own vitest project, one file at a time.
+
+- Browser journeys (`pnpm verify`, specs in `e2e/`) run against the built adapter-node server and a throwaway `wireaway_e2e` database on port 54329. They use fake data only (`@example.test` addresses) and sign in by writing a session row and a signed cookie, so there is no test seam in `src/`. Journeys assert behaviour and visibility, never copy or CSS values; the screenshots are the visual check.
+- Acceptance criteria live in GitHub issues as `- [ ] **ID** text` lines, mirrored in `e2e/criteria.json`. A journey is named `ID description`, and CI fails when an issue, the mirror and the journeys disagree.
 
 ## Migrations
 
@@ -61,12 +64,15 @@ Local rules are in `eslint/`:
 - `local/no-actor-cast`: uses the type checker to ban assertions, `satisfies` and explicit generic arguments whose type is the branded `Actor`, outside `auth/actor.ts` and tests.
 - `local/mail-html-tag`: HTML in `mail/` must use the `html` tag from `mail/html.ts`.
 - `local/no-comments`: no code comments, except a `WHY:` note.
+- Test-only code (`eslint/e2e.ts`): app code may not import `e2e/`, `test-*` files, specs or `*.e2e.ts`; the `e2e/` harness reaches the app only through the browser, and only `e2e/db/` touches the database driver; `vite.config.ts` may alias only `./e2e/app/` files and only in e2e mode.
+- Playwright specs (`eslint/e2e.ts`): every `expect` sits inside `prove()`, locators use role, label or text, no raw selectors, forced actions, fixed waits or conditionals, only relative paths, fake `@example.test` emails, and no assertions on sentences, sentence constants, computed styles or CSS units. At runtime a `prove()` step with no `expect` fails, as does any console error, page error or request leaving the app; the probe suite proves each of these failures is caught.
 
 The rules catch honest mistakes. They do not stop deliberate obfuscation (strings assembled from pieces, `String.fromCharCode`, `Object.fromEntries` spreads, `node:vm`) or bare domains in names; review covers those.
 
 ## CI and docs
 
 - Open pull requests as drafts while working. The secret scan and `pnpm check` run on every push; on PRs the migration freeze check runs first. Marking it "Ready for review" also runs mutation testing on changed `src/lib` files. There is no AI review in CI for now.
+- The `verify` job runs after `check` on every run: criteria mirror check, both builds, the build check and `pnpm e2e`, with a Postgres service on port 54329. On PRs it uploads `artifacts/` for 14 days, and `verify-summary` writes the result between `<!-- verify:start -->` and `<!-- verify:end -->` in the PR description, leaving the rest alone. It runs `pr-summary.ts` from the base commit, never the PR's, and treats the artifact as untrusted data. The block names the PR head sha, leads with the overall result, and says "no evidence" when `verify` produced none. The `criteria` workflow re-checks the mirror when a PR is edited or a listed criteria issue is edited.
 - Plans (`docs/plans/`) and `docs/TODO.md` are local only and git-ignored; CI fails if one is tracked. Never commit planning docs, PR descriptions or review notes.
 
 ## Production decisions

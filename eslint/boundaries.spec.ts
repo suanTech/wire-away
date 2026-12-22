@@ -95,6 +95,9 @@ describe('import boundaries', () => {
 		],
 		['src/lib/server/invites/service.ts', "export { x } from '../auth/index.ts';"],
 		['src/lib/server/invites/service.ts', "import { x } from '#lib/server/auth';"],
+		['src/routes/+page.server.ts', "export * from '#lib/server/invites/store.ts';"],
+		['src/routes/+page.server.ts', "export * from '#lib/server/auth/test-auth.ts';"],
+		['src/routes/+page.server.ts', "export { x } from '#lib/server/auth/test-auth.ts';"],
 		['src/lib/server/invites/service.ts', "import { x } from '$lib/server/auth';"],
 		['src/routes/+page.server.js', "import { eq } from 'drizzle-orm';"],
 		['scripts/foo.mjs', "import { users } from '#lib/server/db/schema.ts';"],
@@ -106,7 +109,31 @@ describe('import boundaries', () => {
 		],
 		['scripts/sub/x.ts', "import { createDb } from '#lib/server/db/client.ts';"],
 		['scripts/x.js', "import { createInviteStore } from '#lib/server/invites/store.ts';"],
-		['src/lib/server/cli.ts', "import { users } from '#lib/server/db/schema.ts';"]
+		['src/lib/server/cli.ts', "import { users } from '#lib/server/db/schema.ts';"],
+		['src/lib/server/auth/test-auth.ts', "import { x } from '../../../../e2e/proof.ts';"],
+		['src/lib/server/mail/index.ts', "import { x } from '../../../../e2e/session-cookie.ts';"],
+		['src/routes/+page.server.ts', "import { x } from '#lib/server/auth/test-auth.ts';"],
+		['src/routes/+page.server.ts', "import { x } from '#lib/server/db/test-db.js';"],
+		['src/routes/+page.server.ts', "import { x } from '#lib/server/auth/auth.spec.ts';"],
+		['src/lib/server/x.ts', "import { x } from './x.cases.ts';"],
+		['src/lib/server/mail/index.ts', "import { x } from '../../../../e2e/app/capture.e2e.ts';"],
+		['src/lib/server/mail/index.ts', "import { x } from './capture.e2e.ts';"],
+		['scripts/ci/x.ts', "import { x } from '../../e2e/proof.ts';"],
+		['eslint/x.ts', "import { x } from '../e2e/proof.ts';"],
+		['e2e/fixtures.ts', "import postgres from 'postgres';"],
+		['e2e/members.spec.ts', "import { eq } from 'drizzle-orm';"],
+		['e2e/fixtures.ts', "import { users } from '#lib/server/db/schema.ts';"],
+		['e2e/fixtures.ts', "import { x } from '#lib/server/invites/service.ts';"],
+		['e2e/fixtures.ts', "import { x } from '../src/lib/server/invites/store.ts';"],
+		['e2e/fixtures.ts', "import { x } from '../src/env.ts';"],
+		['e2e/fixtures.ts', "import { x } from '$app/state';"],
+		['e2e/fixtures.ts', "import { x } from '$app/env/private';"],
+		['e2e/members.spec.ts', "import { x } from '#lib/members/types.ts';"],
+		['e2e/db/seed.ts', "import { x } from '#lib/server/invites/service.ts';"],
+		['e2e/db/seed.ts', "import { x } from '#lib/server/invites/store.ts';"],
+		['e2e/db/seed.ts', "import { x } from '#lib/server/db/index.ts';"],
+		['e2e/db/seed.ts', "import { x } from '$app/env/private';"],
+		['e2e/db/guard.test.ts', "import { x } from '#lib/server/auth/index.ts';"]
 	])('blocks %s from %s', (file, source) => {
 		expect(violations(file, source)).toStrictEqual(blocked);
 	});
@@ -143,7 +170,24 @@ describe('import boundaries', () => {
 		['src/lib/server/invites/service.spec.ts', "import { eq } from 'drizzle-orm';"],
 		['src/lib/server/invites/service.ts', "import type { InviteStore } from './store.js';"],
 		['drizzle.config.ts', "import { defineConfig } from 'drizzle-kit';"],
-		['src/lib/server/auth/index.spec.ts', "const loaded = await import('./index.ts');"]
+		['src/lib/server/invites/service.ts', "export type { InviteStore } from './store.ts';"],
+		['src/lib/server/invites/service.ts', "export type * from './store.ts';"],
+		['src/routes/+page.server.ts', "import { x } from '#lib/ui/a.specimen.ts';"],
+		['src/lib/server/auth/index.spec.ts', "const loaded = await import('./index.ts');"],
+		['src/lib/server/auth/test-auth.ts', "import { x } from '../../../../e2e/session-cookie.ts';"],
+		['src/lib/server/auth/test-auth.ts', "import { x } from './test-actor.ts';"],
+		['src/lib/server/auth/auth.spec.ts', "import { x } from '../../../../e2e/session-cookie.ts';"],
+		['src/lib/server/auth/auth.spec.ts', "import { x } from './test-auth.ts';"],
+		['src/routes/+page.server.ts', "import { x } from './page-test-utils.ts';"],
+		['e2e/fixtures.ts', "import { test } from '@playwright/test';"],
+		['e2e/fixtures.ts', "import { x } from './session-cookie.ts';"],
+		['e2e/app/capture.e2e.ts', "import { x } from '../env.ts';"],
+		['e2e/db/seed.ts', "import { users } from '#lib/server/db/schema.ts';"],
+		['e2e/db/seed.ts', "import type { Db } from '#lib/server/db/client.ts';"],
+		['e2e/db/seed.ts', "import { eq } from 'drizzle-orm';"],
+		['e2e/db/reset.ts', "import postgres from 'postgres';"],
+		['e2e/db/reset.ts', "import { migrate } from 'drizzle-orm/postgres-js/migrator';"],
+		['e2e/db/guard.test.ts', "import { users } from '#lib/server/db/schema.ts';"]
 	])('allows %s to use %s', (file, source) => {
 		expect(violations(file, source)).toStrictEqual([]);
 	});
