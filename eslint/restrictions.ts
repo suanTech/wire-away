@@ -56,8 +56,9 @@ const noCsrfOverride: Restriction[] = [
 	message: "Keep SvelteKit's Origin check on. Do not override csrf."
 }));
 
-const e2eMode = "ConditionalExpression[test.left.name='mode'][test.right.value='e2e']";
-const aliasProperty = "Property[key.name='alias']";
+const e2eMode =
+	"ConditionalExpression[test.operator='==='][test.left.name='mode'][test.right.value='e2e']";
+const aliasProperty = ":matches(Property[key.name='alias'], Property[key.value='alias'])";
 
 const aliasOnlyInE2e: Restriction[] = [
 	{
@@ -65,8 +66,12 @@ const aliasOnlyInE2e: Restriction[] = [
 		message: "resolve.alias may only appear in the mode === 'e2e' branch."
 	},
 	{
-		selector: `${aliasProperty} > ArrayExpression`,
-		message: 'Write aliases as an object so each target can be checked.'
+		selector: `${aliasProperty} > :not(ObjectExpression).value`,
+		message: 'Write aliases as an object literal so each target can be checked.'
+	},
+	{
+		selector: `${aliasProperty} > ObjectExpression > :not(Property)`,
+		message: 'Alias entries must be plain properties, not spreads.'
 	},
 	{
 		selector: `${aliasProperty} > ObjectExpression > Property:not([value.type='Literal'][value.value=/^\\.\\/e2e\\/app\\//])`,

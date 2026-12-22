@@ -101,6 +101,44 @@ describe('restricted syntax', () => {
 		[
 			'vite.config.ts',
 			"export default ({ mode }) => (mode === 'e2e' ? { resolve: { alias: { a: './e2e/app/a.ts', b: './x.ts' } } } : {});"
+		],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => (mode !== 'e2e' ? { resolve: { alias: { a: './e2e/app/a.ts' } } } : {});"
+		],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => (mode == 'e2e' ? { resolve: { alias: { a: './e2e/app/a.ts' } } } : {});"
+		],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => (mode !== 'e2e' ? {} : { resolve: { alias: { a: './e2e/app/a.ts' } } });"
+		],
+		['vite.config.ts', "export default { resolve: { 'alias': { a: './e2e/app/a.ts' } } };"],
+		['vite.config.ts', "export default { resolve: { ['alias']: { a: './e2e/app/a.ts' } } };"],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => (mode === 'e2e' ? { resolve: { [name]: { a: './src/a.ts' } } } : {});"
+		],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => (mode === 'e2e' ? { resolve: { alias: aliases } } : {});"
+		],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => (mode === 'e2e' ? { resolve: { alias } } : {});"
+		],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => (mode === 'e2e' ? { resolve: { alias: { ...more } } } : {});"
+		],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => (mode === 'e2e' ? { resolve: { alias: make() } } : {});"
+		],
+		[
+			'vite.config.ts',
+			"export default ({ mode }) => (mode === 'e2e' ? { resolve: { 'alias': { a: './src/a.ts' } } } : {});"
 		]
 	])('flags %s: %s', (file, source) => {
 		expect(violations(file, source)).toContain(flagged[0]);
