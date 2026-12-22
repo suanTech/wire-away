@@ -5,7 +5,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { audit, summarize, writeReport, type AuditedRow, type Row } from './verify-report.ts';
 import { selfRejections } from './verify-rejections.ts';
-import { mailRecord, serverEnv } from './verify-server.ts';
+import { mailRecord, runSha, serverEnv } from './verify-server.ts';
 
 type Results = { status: string; rows: Row[]; errors: string[] };
 
@@ -351,7 +351,10 @@ function writeSummary(run: Run, rows: AuditedRow[], appRows: AuditedRow[]) {
 }
 
 async function main() {
-	const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+	const sha = runSha(
+		process.env,
+		execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+	);
 	const runDir = `${process.env.GITHUB_RUN_ID ?? 'local'}-${randomUUID()}`;
 	const root = path.resolve('artifacts', sha, runDir);
 	fs.mkdirSync(root, { recursive: true });

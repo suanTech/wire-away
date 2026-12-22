@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { e2eDatabaseUrl, e2eSecret } from '../../e2e/env.ts';
 import * as server from './verify-server.ts';
-import { mailRecord, serverEnv } from './verify-server.ts';
+import { mailRecord, runSha, serverEnv } from './verify-server.ts';
 
 describe('serverEnv', () => {
 	it('uses the same database and secret as the e2e harness', () => {
@@ -54,5 +54,23 @@ describe('mailRecord', () => {
 		'null'
 	])('ignores %j', (other) => {
 		expect(mailRecord(other)).toBeUndefined();
+	});
+});
+
+describe('runSha', () => {
+	const merge = 'a'.repeat(40);
+	const head = 'b'.repeat(40);
+
+	it('uses the PR head when the workflow supplies it', () => {
+		expect(runSha({ HEAD_SHA: head }, merge)).toBe(head);
+	});
+
+	it('falls back to the checked-out commit without one', () => {
+		expect(runSha({}, merge)).toBe(merge);
+		expect(runSha({ HEAD_SHA: '' }, merge)).toBe(merge);
+	});
+
+	it('refuses a value that is not a commit sha', () => {
+		expect(() => runSha({ HEAD_SHA: '../x' }, merge)).toThrow('HEAD_SHA');
 	});
 });

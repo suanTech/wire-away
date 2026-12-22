@@ -18,8 +18,10 @@ describe('verify-summary holds a write token', () => {
 		expect(refs).toStrictEqual(['${{ github.event.pull_request.base.sha }}']);
 	});
 
-	it('never names the PR head or the merge commit as code to run', () => {
-		expect(summaryJob).not.toMatch(/head\.(sha|ref)|github\.sha|github\.head_ref|refs\/pull/);
+	it('names the PR head only as data in HEAD_SHA, never as code to run', () => {
+		const withoutData = summaryJob.replace(/^\s+HEAD_SHA: .*$/m, '');
+
+		expect(withoutData).not.toMatch(/head\.(sha|ref)|github\.sha|github\.head_ref|refs\/pull/);
 	});
 
 	it('uses only the checkout, node and download-artifact actions', () => {
@@ -39,5 +41,30 @@ describe('verify-summary holds a write token', () => {
 
 	it('never installs or runs anything from the downloaded artifact', () => {
 		expect(summaryJob).not.toMatch(/pnpm|npm |evidence\/.*\.(ts|js|sh)/);
+	});
+});
+
+describe('ci.yml', () => {
+	const text = fs.readFileSync('.github/workflows/ci.yml', 'utf8');
+	const verify = job('.github/workflows/ci.yml', 'verify');
+
+	it('gives verify the PR head sha and keeps the pushed sha otherwise', () => {
+		expect(verify).toMatch(
+			/HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/
+		);
+	});
+
+	it('never runs on cancelled workflows through always()', () => {
+		expect(text).not.toContain('always()');
+	});
+
+	it('does not hide a failed download behind continue-on-error', () => {
+		expect(summaryJob).not.toContain('continue-on-error');
+	});
+
+	it('writes the block for the head sha even when verify did not run', () => {
+		expect(summaryJob).toContain('!cancelled()');
+		expect(summaryJob).toMatch(/HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
+		expect(summaryJob).toContain('VERIFY_RESULT: ${{ needs.verify.result }}');
 	});
 });

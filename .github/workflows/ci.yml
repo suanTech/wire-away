@@ -94,6 +94,8 @@ jobs:
           --health-interval 2s
           --health-timeout 3s
           --health-retries 30
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     outputs:
       artifact-url: ${{ steps.upload.outputs.artifact-url }}
     steps:
@@ -131,7 +133,7 @@ jobs:
       - run: pnpm e2e
       - name: Upload the evidence report
         id: upload
-        if: always() && github.event_name == 'pull_request'
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: actions/upload-artifact@v4
         with:
           name: verify-evidence
@@ -143,7 +145,7 @@ jobs:
     name: verify-summary
     needs: [verify]
     if: >-
-      always()
+      !cancelled()
       && github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
@@ -171,22 +173,20 @@ jobs:
         with:
           node-version: 24
       - id: download
-        if: steps.writer.outputs.present == 'true'
-        continue-on-error: true
+        if: steps.writer.outputs.present == 'true' && needs.verify.outputs.artifact-url != ''
         uses: actions/download-artifact@v4
         with:
           name: verify-evidence
           path: evidence
       - name: Write the verify block into the PR description
-        if: steps.writer.outputs.present == 'true' && steps.download.outcome == 'success'
+        if: ${{ !cancelled() && steps.writer.outputs.present == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
           ARTIFACT_URL: ${{ needs.verify.outputs.artifact-url }}
-        run: |
-          set -euo pipefail
-          summary=$(find evidence -name summary.json | head -n 1)
-          node scripts/ci/pr-summary.ts "$summary"
+        run: node scripts/ci/pr-summary.ts evidence
 
   mutation:
     name: mutation

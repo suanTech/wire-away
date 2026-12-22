@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 
 export const startMarker = '<!-- verify:start -->';
 export const endMarker = '<!-- verify:end -->';
@@ -114,7 +115,7 @@ export function renderBlock(summary: Summary, artifactUrl: string) {
 		.join(' · ');
 	const lines = [
 		startMarker,
-		`### Browser evidence · ${summary.sha.slice(0, 7)} · run ${runId}`,
+		`### ${mark(summary.ok)} Browser evidence · ${summary.sha.slice(0, 7)} · run ${runId}`,
 		'',
 		`| Criterion | Issue | ${projectNames.join(' | ')} |`,
 		`|---|---|${projectNames.map(() => '---').join('|')}|`,
@@ -131,6 +132,61 @@ export function renderBlock(summary: Summary, artifactUrl: string) {
 		endMarker
 	];
 	return lines.join('\n');
+}
+
+const shaPattern = /^[0-9a-f]{40}$/;
+const verifyResults = new Set(['success', 'failure', 'cancelled', 'skipped']);
+
+export function renderNoEvidence(sha: string, reason: string) {
+	return [
+		startMarker,
+		`### ❌ Browser evidence · no evidence for ${sha.slice(0, 7)}`,
+		'',
+		plain(reason),
+		endMarker
+	].join('\n');
+}
+
+function summaryPaths(dir: string, sha: string) {
+	const shaDir = path.join(dir, sha);
+	if (!fs.existsSync(shaDir)) {
+		return [];
+	}
+	return fs
+		.readdirSync(shaDir)
+		.map((run) => path.join(shaDir, run, 'summary.json'))
+		.filter((file) => fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() === true);
+}
+
+export function buildBlock(
+	dir: string,
+	headSha: string,
+	artifactUrl: string,
+	verifyResult: string
+) {
+	if (!shaPattern.test(headSha)) {
+		throw new Error('HEAD_SHA must be a 40-character commit sha');
+	}
+	const result = verifyResults.has(verifyResult) ? verifyResult : 'unknown';
+	const [file] = summaryPaths(dir, headSha);
+	if (file === undefined) {
+		return renderNoEvidence(
+			headSha,
+			`The verify job ${result === 'skipped' ? 'was skipped' : `ended as ${result}`} and uploaded no summary for this commit. Any earlier table no longer applies.`
+		);
+	}
+	try {
+		const summary = parseSummary(JSON.parse(fs.readFileSync(file, 'utf8')));
+		if (summary.sha !== headSha) {
+			throw new Error('summary.json: sha does not match the commit');
+		}
+		return renderBlock(summary, artifactUrl);
+	} catch (error) {
+		return renderNoEvidence(
+			headSha,
+			`The uploaded summary could not be used: ${error instanceof Error ? error.message : String(error)}`
+		);
+	}
 }
 
 function occurrences(text: string, needle: string) {
@@ -165,17 +221,27 @@ function writeBody(repository: string, pull: string, body: string) {
 }
 
 if (import.meta.main) {
-	const [summaryFile] = process.argv.slice(2);
+	const [evidenceDir] = process.argv.slice(2);
 	const repository = process.env.GITHUB_REPOSITORY;
 	const pull = process.env.PR_NUMBER;
-	if (summaryFile === undefined || repository === undefined || pull === undefined) {
+	const headSha = process.env.HEAD_SHA;
+	if (
+		evidenceDir === undefined ||
+		repository === undefined ||
+		pull === undefined ||
+		headSha === undefined
+	) {
 		console.error(
-			'Usage: GITHUB_REPOSITORY=<owner/repo> PR_NUMBER=<n> pr-summary.ts <summary.json>'
+			'Usage: GITHUB_REPOSITORY=<owner/repo> PR_NUMBER=<n> HEAD_SHA=<sha> pr-summary.ts <evidence-dir>'
 		);
 		process.exit(2);
 	}
-	const summary = parseSummary(JSON.parse(fs.readFileSync(summaryFile, 'utf8')));
-	const block = renderBlock(summary, process.env.ARTIFACT_URL ?? '');
+	const block = buildBlock(
+		evidenceDir,
+		headSha,
+		process.env.ARTIFACT_URL ?? '',
+		process.env.VERIFY_RESULT ?? ''
+	);
 	const before = readBody(repository, pull);
 	console.log(`PR description before the update:\n${before}`);
 	try {

@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+	buildBlock,
 	endMarker,
 	parseSummary,
 	renderBlock,
@@ -128,5 +132,81 @@ describe('parseSummary', () => {
 		expect(text.split(endMarker)).toHaveLength(2);
 		expect(text).not.toContain('<script>');
 		expect(text).toContain('Problem: x &#60;!-- verify:end --&#62;');
+	});
+});
+
+describe('headline', () => {
+	it('is green only when the whole run is ok', () => {
+		expect(renderBlock(summary(), '')).toContain('### ✅ Browser evidence');
+	});
+
+	it('is red when a phase failed even though every criterion passed', () => {
+		const text = renderBlock(summary({ ok: false, problems: ['report suite failed'] }), '');
+
+		expect(text).toContain('### ❌ Browser evidence');
+		expect(text).not.toContain('### ✅');
+	});
+});
+
+describe('buildBlock', () => {
+	const head = 'abcdef1234567890abcdef1234567890abcdef12';
+	let dir = '';
+
+	function place(sha: string, content: unknown) {
+		const folder = path.join(dir, sha, '1-run');
+		fs.mkdirSync(folder, { recursive: true });
+		fs.writeFileSync(path.join(folder, 'summary.json'), JSON.stringify(content));
+	}
+
+	beforeEach(() => {
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'evidence-'));
+	});
+
+	afterEach(() => {
+		fs.rmSync(dir, { recursive: true, force: true });
+	});
+
+	it('renders the summary recorded for the head sha', () => {
+		place(head, summary({ sha: head, run: `${head}/1-run` }));
+
+		expect(buildBlock(dir, head, '', 'success')).toContain('| A-1 | #7 |');
+	});
+
+	it('says there is no evidence when verify never produced an artifact', () => {
+		const text = buildBlock(path.join(dir, 'missing'), head, '', 'skipped');
+
+		expect(text).toContain('no evidence for abcdef1');
+		expect(text).toContain('skipped');
+		expect(text).toContain('### ❌');
+		expect(text).not.toContain('| A-1 |');
+	});
+
+	it('does not show a summary recorded for another sha', () => {
+		place('f'.repeat(40), summary({ sha: 'f'.repeat(40), run: `${'f'.repeat(40)}/1-run` }));
+
+		expect(buildBlock(dir, head, '', 'success')).toContain('no evidence for abcdef1');
+	});
+
+	it('does not trust a summary whose own sha differs from its folder', () => {
+		place(head, summary({ sha: 'f'.repeat(40), run: `${'f'.repeat(40)}/1-run` }));
+
+		expect(buildBlock(dir, head, '', 'success')).toContain('no evidence for abcdef1');
+	});
+
+	it('reports a malformed summary instead of throwing', () => {
+		place(head, { ok: true });
+
+		expect(buildBlock(dir, head, '', 'failure')).toContain('no evidence for abcdef1');
+	});
+
+	it('replaces an older green table', () => {
+		const old = renderBlock(summary(), '');
+		const next = buildBlock(path.join(dir, 'missing'), head, '', 'failure');
+
+		expect(upsertVerifyBlock(`intro\n\n${old}`, next)).not.toContain('| A-1 |');
+	});
+
+	it('refuses a head sha that is not a commit sha', () => {
+		expect(() => buildBlock(dir, '../x', '', 'success')).toThrow('HEAD_SHA');
 	});
 });

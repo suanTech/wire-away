@@ -34,3 +34,13 @@ export function mailRecord(line: string) {
 		return undefined;
 	}
 }
+
+export function runSha(env: { HEAD_SHA?: string }, checkedOut: string) {
+	if (env.HEAD_SHA === undefined || env.HEAD_SHA === '') {
+		return checkedOut;
+	}
+	if (!/^[0-9a-f]{40}$/.test(env.HEAD_SHA)) {
+		throw new Error('HEAD_SHA must be a 40-character commit sha');
+	}
+	return env.HEAD_SHA;
+}
