@@ -35,7 +35,7 @@ test('SIGNIN-1 sign-in page', async ({ page, prove, seed }) => {
 		await expect(button).toBeEnabled();
 		expect(await formsOf(page)).toEqual([{ method: 'post', buttons: 1 }]);
 		await expect(page.getByRole('link')).toHaveCount(0);
-		expect((await loadedFamilies(page)).join(' ')).toContain('IBM Plex');
+		expect((await loadedFamilies(page)).join(' ')).toContain('IBM');
 		light = await backgroundOf(page);
 	});
 	await page.emulateMedia({ colorScheme: 'dark' });

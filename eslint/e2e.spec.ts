@@ -29,6 +29,8 @@ function proved(body: string) {
 	return inTest(`await prove('step', async () => { ${body} });`);
 }
 
+const after = (declaration: string, body: string) => `${declaration}\n\n${proved(body)}`;
+
 const spec = 'e2e/members.spec.ts';
 const restricted = ['no-restricted-syntax'];
 
@@ -78,9 +80,85 @@ describe('e2e spec rules', () => {
 		['rgba literal', proved("const colour = 'rgba(0,0,0,.5)';")],
 		['process env', proved('const a = process.env.X;')],
 		['addStyleTag', proved("await page.addStyleTag({ content: 'x' });")],
-		['reduced motion', proved("await page.emulateMedia({ reducedMotion: 'reduce' });")]
+		['reduced motion', proved("await page.emulateMedia({ reducedMotion: 'reduce' });")],
+		[
+			'innerText sentence with toContain',
+			proved(
+				"expect(await page.evaluate(() => document.body.innerText)).toContain('Sign in to continue');"
+			)
+		],
+		[
+			'textContent sentence with toBe',
+			proved("expect(await page.evaluate(() => document.body.textContent)).toBe('Sign in now');")
+		],
+		[
+			'innerText held in a variable then toContain',
+			proved(
+				"const text = await page.evaluate(() => document.body.innerText); expect(text).toContain('No access here');"
+			)
+		],
+		['toMatch regex sentence', proved('expect(text).toMatch(/No access/);')],
+		['toMatch string sentence', proved("expect(text).toMatch('No access');")],
+		['toEqual sentence', proved("expect(text).toEqual('No access');")],
+		['toStrictEqual sentence', proved("expect(text).toStrictEqual('No access');")],
+		['toBe template sentence', proved('expect(text).toBe(`No access`);')],
+		['not toContain sentence', proved("expect(text).not.toContain('No access');")],
+		[
+			'computed font size with toBe',
+			proved(
+				"expect(await page.evaluate(() => getComputedStyle(document.body).fontSize)).toBe('16px');"
+			)
+		],
+		[
+			'computed numeric size with toBe',
+			proved(
+				'expect(await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize))).toBe(16);'
+			)
+		],
+		[
+			'computed value with toEqual',
+			proved("expect(await page.evaluate(() => getComputedStyle(el).display)).toEqual('flex');")
+		],
+		['pixel literal', proved("expect(size).toBe('16px');")],
+		['rem literal', proved("expect(size).toBe('1.5rem');")],
+		['hex colour', proved("expect(colour).toBe('#ff00aa');")]
 	])('flags %s', (_name, source) => {
 		expect(violations(spec, source)).toContain(restricted[0]);
+	});
+
+	it.each([
+		[
+			'const sentence to toHaveText',
+			after(
+				"const sentence = 'No access here';",
+				"await expect(page.getByRole('alert')).toHaveText(sentence);"
+			)
+		],
+		[
+			'const sentence to toContainText',
+			after(
+				"const sentence = 'No access here';",
+				"await expect(page.getByRole('alert')).toContainText(sentence);"
+			)
+		],
+		[
+			'const sentence to toContain',
+			after("const sentence = 'No access here';", 'expect(text).toContain(sentence);')
+		],
+		[
+			'const regex sentence',
+			after('const pattern = /No access/;', 'await expect(loc).toHaveText(pattern);')
+		],
+		[
+			'const template sentence',
+			after('const sentence = `No access here`;', 'await expect(loc).toHaveTitle(sentence);')
+		],
+		[
+			'const sentence in the test body',
+			"test('journey', async ({ page }) => { const sentence = 'No access here'; await prove('step', async () => { await expect(loc).toHaveText(sentence); }); });"
+		]
+	])('flags %s', (_name, source) => {
+		expect(violations(spec, source)).toContain('e2e/no-copy-constants');
 	});
 
 	it.each([
@@ -130,7 +208,34 @@ describe('e2e spec rules', () => {
 			'anchored regex name',
 			proved("await page.getByRole('link', { name: /^Members in this workshop/ }).click();")
 		],
-		['regex without whitespace', proved('await expect(loc).toHaveText(/^\\d+$/);')]
+		['regex without whitespace', proved('await expect(loc).toHaveText(/^\\d+$/);')],
+		[
+			'computed values compared at runtime',
+			proved(
+				'expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(light);'
+			)
+		],
+		[
+			'computed values compared with an awaited value',
+			proved(
+				'expect(await a(page)).toBe(await page.evaluate(() => getComputedStyle(document.body).fontSize));'
+			)
+		],
+		[
+			'font families joined and matched by token',
+			proved("expect(families.join(' ')).toContain('IBM');")
+		],
+		['status code', proved('expect(response.status()).toBe(403);')],
+		['text equal to a seeded value', proved('expect(text).toContain(seeded.name);')],
+		[
+			'const bound to a single token',
+			after("const token = 'Approver';", 'expect(text).toContain(token);')
+		],
+		[
+			'const bound to a seeded value',
+			after('const name = seeded.name;', 'expect(text).toContain(name);')
+		],
+		['runtime text comparison', proved('expect(await alertText()).not.toBe(refusal);')]
 	])('allows %s', (_name, source) => {
 		expect(violations(spec, source)).toStrictEqual([]);
 	});
