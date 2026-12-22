@@ -24,6 +24,81 @@ export type Summary = {
 
 const projectNames = Object.keys(viewports) as Project[];
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function text(value: unknown, field: string, pattern?: RegExp) {
+	if (typeof value !== 'string' || (pattern !== undefined && !pattern.test(value))) {
+		throw new Error(`summary.json: ${field} is missing or malformed`);
+	}
+	return value;
+}
+
+function count(value: unknown, field: string) {
+	if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+		throw new Error(`summary.json: ${field} is missing or malformed`);
+	}
+	return value;
+}
+
+function list(value: unknown, field: string) {
+	if (!Array.isArray(value)) {
+		throw new Error(`summary.json: ${field} is missing or malformed`);
+	}
+	return value as unknown[];
+}
+
+function record(value: unknown, field: string) {
+	if (!isRecord(value)) {
+		throw new Error(`summary.json: ${field} is missing or malformed`);
+	}
+	return value;
+}
+
+function flag(value: unknown, field: string) {
+	if (typeof value !== 'boolean') {
+		throw new Error(`summary.json: ${field} is missing or malformed`);
+	}
+	return value;
+}
+
+export function parseSummary(raw: unknown): Summary {
+	const root = record(raw, 'the document');
+	const screenshots = record(root.screenshots, 'screenshots');
+	return {
+		ok: flag(root.ok, 'ok'),
+		run: text(root.run, 'run', /^[0-9a-f]{7,40}\/[A-Za-z0-9-]{1,80}$/),
+		sha: text(root.sha, 'sha', /^[0-9a-f]{7,40}$/),
+		problems: list(root.problems, 'problems').map((problem) => text(problem, 'a problem')),
+		criteria: list(root.criteria, 'criteria').map((entry) => {
+			const row = record(entry, 'a criterion');
+			const projects = record(row.projects, 'a criterion projects');
+			return {
+				id: text(row.id, 'a criterion id', /^[A-Z]+-\d+$/),
+				issue: text(row.issue, 'a criterion issue', /^\d+$/),
+				projects: {
+					phone: flag(projects.phone, 'phone'),
+					desktop: flag(projects.desktop, 'desktop'),
+					webkit: flag(projects.webkit, 'webkit')
+				}
+			};
+		}),
+		screenshots: {
+			phone: count(screenshots.phone, 'screenshots.phone'),
+			desktop: count(screenshots.desktop, 'screenshots.desktop'),
+			webkit: count(screenshots.webkit, 'screenshots.webkit')
+		},
+		probe: { failedAsExpected: flag(record(root.probe, 'probe').failedAsExpected, 'probe') }
+	};
+}
+
+function plain(value: string) {
+	return value
+		.replace(/[\r\n]+/g, ' ')
+		.replace(/[<>|`]/g, (char) => `&#${String(char.charCodeAt(0))};`);
+}
+
 function mark(passed: boolean) {
 	return passed ? '✅' : '❌';
 }
@@ -49,7 +124,7 @@ export function renderBlock(summary: Summary, artifactUrl: string) {
 		summary.probe.failedAsExpected
 			? 'Negative control: PROBE-1 failed as expected in 3 of 3 projects.'
 			: 'Negative control: PROBE-1 did not fail as expected.',
-		...summary.problems.map((problem) => `Problem: ${problem}`),
+		...summary.problems.map((problem) => `Problem: ${plain(problem)}`),
 		artifactUrl === ''
 			? 'No evidence report was uploaded.'
 			: `[Evidence report (14 days)](${artifactUrl})`,
@@ -99,7 +174,7 @@ if (import.meta.main) {
 		);
 		process.exit(2);
 	}
-	const summary = JSON.parse(fs.readFileSync(summaryFile, 'utf8')) as Summary;
+	const summary = parseSummary(JSON.parse(fs.readFileSync(summaryFile, 'utf8')));
 	const block = renderBlock(summary, process.env.ARTIFACT_URL ?? '');
 	const before = readBody(repository, pull);
 	console.log(`PR description before the update:\n${before}`);

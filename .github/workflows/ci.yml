@@ -154,21 +154,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
           sparse-checkout: scripts/ci/pr-summary.ts
           sparse-checkout-cone-mode: false
+      - name: Look for the summary writer on the base commit
+        id: writer
+        run: |
+          if [ -f scripts/ci/pr-summary.ts ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The verify summary starts after this change merges; the base commit has no scripts/ci/pr-summary.ts yet."
+          fi
       - uses: actions/setup-node@v4
+        if: steps.writer.outputs.present == 'true'
         with:
           node-version: 24
       - id: download
+        if: steps.writer.outputs.present == 'true'
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           name: verify-evidence
           path: evidence
       - name: Write the verify block into the PR description
-        if: steps.download.outcome == 'success'
+        if: steps.writer.outputs.present == 'true' && steps.download.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

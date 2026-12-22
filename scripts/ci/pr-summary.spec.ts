@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	endMarker,
+	parseSummary,
 	renderBlock,
 	startMarker,
 	upsertVerifyBlock,
@@ -97,5 +98,35 @@ describe('renderBlock', () => {
 		const text = renderBlock(summary(), '');
 
 		expect(upsertVerifyBlock(`intro\n\n${text}`, text)).toBe(`intro\n\n${text}`);
+	});
+});
+
+describe('parseSummary', () => {
+	it('accepts a well-formed summary', () => {
+		expect(parseSummary(JSON.parse(JSON.stringify(summary())))).toStrictEqual(summary());
+	});
+
+	it.each([
+		['not an object', 'text'],
+		['no ok flag', { ...summary(), ok: 'yes' }],
+		['a run that is a path', { ...summary(), run: '../../x' }],
+		['a sha with markup', { ...summary(), sha: '<img src=x>' }],
+		[
+			'a criterion id with markup',
+			{ ...summary(), criteria: [{ ...summary().criteria[0], id: '<b>' }] }
+		],
+		['negative screenshots', { ...summary(), screenshots: { phone: -1, desktop: 1, webkit: 1 } }],
+		['problems that are not strings', { ...summary(), problems: [1] }]
+	])('refuses %s', (_name, raw) => {
+		expect(() => parseSummary(raw)).toThrow('summary.json');
+	});
+
+	it('keeps an untrusted problem from closing the block or adding markup', () => {
+		const hostile = `x\n${endMarker}<script>|`;
+		const text = renderBlock(summary({ problems: [hostile] }), '');
+
+		expect(text.split(endMarker)).toHaveLength(2);
+		expect(text).not.toContain('<script>');
+		expect(text).toContain('Problem: x &#60;!-- verify:end --&#62;');
 	});
 });
