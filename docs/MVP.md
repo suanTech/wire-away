@@ -10,7 +10,7 @@ Clickable prototype: `prototype/` (v4, mobile-first; local design reference, not
 - **Devices:** phone and desktop are both first-class. Design mobile-first; desktop gets a two-pane review.
 - **Digitalisation scope:** structured component schedule and materials list linked to source drawings, flagging missing/ambiguous specs—no CAD generation or automated sizing.
 - **Purchasing boundary:** versioned CSV/PDF export with manual supplier/SKU fields; supplier catalogues and automated purchasing deferred.
-- **Data residency:** database, files, and backups are hosted in Australia (AWS Sydney; see [INFRASTRUCTURE.md](INFRASTRUCTURE.md)), with external AI processing under reviewed provider terms (confirm with drawing owner before customer uploads). Customer drawings never go in the repository.
+- **Data residency:** database, files, and backups are hosted in Australia (AWS Sydney; see [AGENTS.md](../AGENTS.md)), with external AI processing under reviewed provider terms (confirm with drawing owner before customer uploads). Customer drawings never go in the repository.
 
 ## User and problem
 

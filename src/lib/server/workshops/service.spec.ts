@@ -37,7 +37,7 @@ describe('workshop service', () => {
 
 	it('refuses a missing workshop name and suggests creating it', async () => {
 		await expect(workshops.find('Nowhere')).rejects.toThrow(
-			'No workshop is named "Nowhere". Create it first: pnpm workshop:create "Nowhere"'
+			'No workshop is named "Nowhere". Create it first: pnpm workshop:bootstrap "Nowhere" <email>'
 		);
 		expect(await db.select().from(s.workshops)).toStrictEqual([]);
 	});
@@ -45,15 +45,6 @@ describe('workshop service', () => {
 	it('refuses a missing workshop id', async () => {
 		await expect(workshops.find('00000000-0000-4000-8000-000000000000')).rejects.toThrow(
 			'No workshop has id 00000000-0000-4000-8000-000000000000.'
-		);
-	});
-
-	it('refuses to guess between workshops with the same name', async () => {
-		await seedWorkshop('Twin');
-		await seedWorkshop('Twin');
-
-		await expect(workshops.find('Twin')).rejects.toThrow(
-			'More than one workshop is named "Twin". Pass its id instead.'
 		);
 	});
 

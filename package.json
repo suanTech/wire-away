@@ -12,7 +12,7 @@
 		"build": "vite build",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
-		"check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run knip && pnpm run db:drift",
+		"check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run knip && pnpm run db:drift && pnpm run docs:untracked",
 		"typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
 		"typecheck:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"lint": "prettier --check . && eslint . --max-warnings 0",
@@ -22,12 +22,12 @@
 		"mutation": "stryker run",
 		"test:unit": "vitest",
 		"db:drift": "node scripts/ci/db-drift.ts",
+		"docs:untracked": "node scripts/ci/untracked-docs.ts",
+		"db:migrations": "node scripts/ci/migrations.ts",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "node --env-file-if-exists=.env node_modules/drizzle-kit/bin.cjs migrate",
 		"db:up": "docker compose up -d --wait",
-		"invite": "node --env-file-if-exists=.env scripts/invite.ts",
-		"member:remove": "node --env-file-if-exists=.env scripts/member-remove.ts",
-		"workshop:create": "node --env-file-if-exists=.env scripts/workshop-create.ts",
+		"workshop:bootstrap": "node --env-file-if-exists=.env scripts/workshop-bootstrap.ts",
 		"db:down": "docker compose down"
 	},
 	"devDependencies": {
@@ -61,9 +61,13 @@
 		"node": ">=24"
 	},
 	"dependencies": {
+		"@fontsource/ibm-plex-mono": "^5.3.2",
+		"@fontsource/ibm-plex-sans": "^5.3.1",
+		"@fontsource/ibm-plex-sans-condensed": "^5.3.1",
 		"better-auth": "^1.7.30",
 		"drizzle-orm": "^0.45.4",
 		"postgres": "^4.3.0",
+		"resend": "^6.50.0",
 		"zod": "^4.6.7"
 	}
 }

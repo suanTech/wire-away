@@ -2,7 +2,8 @@ import { betterAuth, type BetterAuthPlugin } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import type { Db } from '#lib/server/db/client.ts';
 import { accounts, sessions, users, verifications } from '#lib/server/db/schema.ts';
-import type { InviteService } from '#lib/server/invites/service.ts';
+import type { InviteService, Log } from '#lib/server/invites/service.ts';
+import { authLogger, log } from '#lib/server/log.ts';
 
 export type AuthConfig = {
 	secret: string;
@@ -15,10 +16,11 @@ export function createAuth(
 	db: Db,
 	config: AuthConfig,
 	invites: InviteService,
-	extras: { plugins?: BetterAuthPlugin[]; transaction?: boolean } = {}
+	extras: { plugins?: BetterAuthPlugin[]; transaction?: boolean; log?: Log } = {}
 ) {
 	return betterAuth({
 		secret: config.secret,
+		logger: { level: 'warn', log: authLogger(extras.log ?? log) },
 		baseURL: config.baseURL,
 		database: drizzleAdapter(db, {
 			provider: 'pg',

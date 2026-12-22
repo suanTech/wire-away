@@ -34,3 +34,4 @@ vite.config.ts.timestamp-*
 
 # Planning docs stay local
 docs/plans/
+docs/TODO.md

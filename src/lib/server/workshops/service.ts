@@ -7,15 +7,12 @@ export function createWorkshopService(store: WorkshopStore) {
 		find: async (ref: string) => {
 			const isId = uuidPattern.test(ref);
 			const found = isId ? await store.findById(ref) : await store.findByName(ref);
-			if (found.length > 1) {
-				throw new Error(`More than one workshop is named "${ref}". Pass its id instead.`);
-			}
 			const [workshop] = found;
 			if (!workshop) {
 				throw new Error(
 					isId
 						? `No workshop has id ${ref}.`
-						: `No workshop is named "${ref}". Create it first: pnpm workshop:create "${ref}"`
+						: `No workshop is named "${ref}". Create it first: pnpm workshop:bootstrap "${ref}" <email>`
 				);
 			}
 			return workshop;

@@ -4,10 +4,13 @@ const env = vi.hoisted(() => ({
 	BETTER_AUTH_SECRET: undefined as string | undefined,
 	BETTER_AUTH_URL: undefined as string | undefined,
 	GOOGLE_CLIENT_ID: undefined as string | undefined,
-	GOOGLE_CLIENT_SECRET: undefined as string | undefined
+	GOOGLE_CLIENT_SECRET: undefined as string | undefined,
+	RESEND_API_KEY: undefined as string | undefined,
+	MAIL_FROM: undefined as string | undefined
 }));
 
 vi.mock('$app/env/private', () => env);
+vi.mock('$app/env', () => ({ dev: true }));
 vi.mock('$app/server', () => ({ getRequestEvent: () => undefined }));
 vi.mock('#lib/server/db/index.ts', () => ({ getDb: () => ({}) }));
 

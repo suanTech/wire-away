@@ -11,12 +11,20 @@ import { boundaries } from './eslint/boundaries.ts';
 import noComments from './eslint/rules/no-comments.ts';
 import importBoundaries from './eslint/rules/import-boundaries.ts';
 import noDynamicImport from './eslint/rules/no-dynamic-import.ts';
+import mailHtmlTag from './eslint/rules/mail-html-tag.ts';
+import noActorCast from './eslint/rules/no-actor-cast.ts';
+import noStylingOutsideUi from './eslint/rules/no-styling-outside-ui.ts';
+import { mailHtml, restrictions } from './eslint/restrictions.ts';
+import { styling } from './eslint/styling.ts';
 
 const local = {
 	rules: {
 		'no-comments': noComments,
 		'no-dynamic-import': noDynamicImport,
-		'import-boundaries': importBoundaries
+		'import-boundaries': importBoundaries,
+		'mail-html-tag': mailHtmlTag,
+		'no-actor-cast': noActorCast,
+		'no-styling-outside-ui': noStylingOutsideUi
 	}
 };
 
@@ -106,17 +114,11 @@ export default defineConfig(
 			'max-depth': ['error', 3],
 			'max-params': ['error', 4],
 			complexity: ['error', 12],
-			'max-lines': ['error', { max: 400, skipBlankLines: true, skipComments: true }],
-			'no-restricted-syntax': [
-				'error',
-				{
-					selector: "MemberExpression[object.name='process'][property.name='env']",
-					message: 'Read configuration through src/env.ts instead of process.env.'
-				}
-			]
+			'max-lines': ['error', { max: 400, skipBlankLines: true, skipComments: true }]
 		}
 	},
 	...boundaries,
+	{ ...styling, plugins: { local } },
 	{
 		files: ['scripts/test-extraction.mjs'],
 		extends: [ts.configs.disableTypeChecked],
@@ -150,13 +152,13 @@ export default defineConfig(
 			'svelte/valid-compile': 'error'
 		}
 	},
+	...restrictions,
+	{ ...mailHtml, plugins: { local } },
 	{
-		files: ['drizzle.config.ts', 'vite.config.ts', 'scripts/**', 'src/env.ts'],
-		rules: { 'no-restricted-syntax': 'off' }
-	},
-	{
-		files: ['scripts/**'],
-		rules: { 'no-console': 'off' }
+		files: ['src/**/*.{ts,js,svelte}', 'scripts/**/*.ts'],
+		ignores: [...testFiles, 'src/lib/server/auth/actor.ts'],
+		plugins: { local },
+		rules: { 'local/no-actor-cast': 'error' }
 	},
 	{
 		files: testFiles,

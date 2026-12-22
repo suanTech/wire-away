@@ -1,0 +1,14 @@
+import type { Mail, Mailer } from './port.ts';
+
+function writeToConsole(line: string) {
+	console.log(line);
+}
+
+export function createConsoleMailer(write: (line: string) => void = writeToConsole): Mailer {
+	return {
+		send: (mail: Mail) => {
+			write(`[mail] to: ${mail.to}\n[mail] subject: ${mail.subject}\n${mail.text}`);
+			return Promise.resolve();
+		}
+	};
+}

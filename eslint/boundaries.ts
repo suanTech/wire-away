@@ -44,7 +44,8 @@ const layered = [
 	'src/lib/server/**/store.{ts,js}',
 	'src/lib/server/**/service.{ts,js}',
 	'src/lib/server/*/index.{ts,js}',
-	'src/lib/server/auth/auth.{ts,js}'
+	'src/lib/server/auth/auth.{ts,js}',
+	'src/lib/server/cli.{ts,js}'
 ];
 
 export const boundaries: Linter.Config[] = [
@@ -73,7 +74,11 @@ export const boundaries: Linter.Config[] = [
 		},
 		store: { allowTypeImports: false }
 	}),
-	block(['scripts/*.{ts,js,mjs,cjs}'], {
-		db: { allow: ['client'], message: 'Scripts may only open a client with createDb().' }
+	block(['src/lib/server/cli.{ts,js}'], {
+		db: { allow: ['client'], message: 'The CLI wiring may only open a client with createDb().' }
+	}),
+	block(['scripts/**/*.{ts,js,mjs,cjs}'], {
+		db: { allow: [], message: 'Scripts call the CLI wiring in src/lib/server/cli.ts only.' },
+		store: { allowTypeImports: false }
 	})
 ];

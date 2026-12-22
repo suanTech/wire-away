@@ -5,50 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1797403080469,
-      "tag": "0000_nifty_scourge",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1797403081514,
-      "tag": "0001_decision_fk_set_null_columns",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1797415872188,
-      "tag": "0002_harden_checks",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1797548439840,
-      "tag": "0003_auth",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1797549853972,
-      "tag": "0004_pending_invites_unique",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1797578770965,
-      "tag": "0005_auth_backfill",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "7",
-      "when": 1797580149910,
-      "tag": "0006_one_account_per_user",
+      "when": 1797756447486,
+      "tag": "0000_init",
       "breakpoints": true
     }
   ]

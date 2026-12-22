@@ -1,0 +1,68 @@
+:root {
+	--ink: #1b2c4a;
+	--paper: #fbfaf7;
+	--amber: #e0a100;
+	--surface: #ffffff;
+	--canvas: #f2f0ea;
+	--line: #e1ded6;
+	--line-strong: #c9c5bb;
+	--pencil: #566175;
+	--need: #b42318;
+	--need-bg: #fef3f2;
+	--need-ov: #d92d20;
+	--done: #1f7a45;
+	--done-bg: #eef7f1;
+	--grid: rgba(27, 44, 74, 0.04);
+	--primary: #1b2c4a;
+	--primary-fg: #fbfaf7;
+	--shadow: 0 1px 0 rgba(27, 44, 74, 0.04), 0 14px 32px -16px rgba(27, 44, 74, 0.24);
+	--ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+	--f-title: 'IBM Plex Sans Condensed', system-ui, sans-serif;
+	--f-text: 'IBM Plex Sans', system-ui, sans-serif;
+	--f-mono: 'IBM Plex Mono', ui-monospace, monospace;
+	--top: 56px;
+	--safe-b: env(safe-area-inset-bottom, 0px);
+	color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) {
+		--ink: #eceae4;
+		--paper: #121a2b;
+		--amber: #f0b429;
+		--surface: #18233a;
+		--canvas: #0e1524;
+		--line: rgba(236, 234, 228, 0.12);
+		--line-strong: rgba(236, 234, 228, 0.24);
+		--pencil: #a3abb8;
+		--need: #f97066;
+		--need-bg: rgba(249, 112, 102, 0.12);
+		--need-ov: #f97066;
+		--done: #5cc98a;
+		--done-bg: rgba(92, 201, 138, 0.12);
+		--grid: rgba(236, 234, 228, 0.03);
+		--primary: #eceae4;
+		--primary-fg: #121a2b;
+		--shadow: 0 14px 32px -16px rgba(0, 0, 0, 0.6);
+		color-scheme: dark;
+	}
+}
+:root[data-theme='dark'] {
+	--ink: #eceae4;
+	--paper: #121a2b;
+	--amber: #f0b429;
+	--surface: #18233a;
+	--canvas: #0e1524;
+	--line: rgba(236, 234, 228, 0.12);
+	--line-strong: rgba(236, 234, 228, 0.24);
+	--pencil: #a3abb8;
+	--need: #f97066;
+	--need-bg: rgba(249, 112, 102, 0.12);
+	--need-ov: #f97066;
+	--done: #5cc98a;
+	--done-bg: rgba(92, 201, 138, 0.12);
+	--grid: rgba(236, 234, 228, 0.03);
+	--primary: #eceae4;
+	--primary-fg: #121a2b;
+	--shadow: 0 14px 32px -16px rgba(0, 0, 0, 0.6);
+	color-scheme: dark;
+}

@@ -520,6 +520,38 @@ describe('database', () => {
 			).toBe('users_email_lower_key');
 		});
 
+		it('rejects workshop names that differ only by case or padding', async () => {
+			await db.insert(s.workshops).values({ name: 'Acme Panels' });
+
+			expect(await constraintOf(db.insert(s.workshops).values({ name: '  acme PANELS ' }))).toBe(
+				'workshops_name_normalized_key'
+			);
+		});
+
+		it('allows only one account per user and one user per Google subject', async () => {
+			const user = one(
+				await db
+					.insert(s.users)
+					.values({ email: 'one-account@example.com', name: 'One' })
+					.returning()
+			);
+			const other = one(
+				await db.insert(s.users).values({ email: 'other@example.com', name: 'Other' }).returning()
+			);
+			await db.insert(s.accounts).values({ userId: user.id, providerId: 'google', accountId: 'a' });
+
+			expect(
+				await constraintOf(
+					db.insert(s.accounts).values({ userId: user.id, providerId: 'google', accountId: 'b' })
+				)
+			).toBe('accounts_user_id_key');
+			expect(
+				await constraintOf(
+					db.insert(s.accounts).values({ userId: other.id, providerId: 'google', accountId: 'a' })
+				)
+			).toBe('accounts_provider_id_account_id_key');
+		});
+
 		it('rejects a duplicate page number within an asset', async () => {
 			expect(
 				await constraintOf(
